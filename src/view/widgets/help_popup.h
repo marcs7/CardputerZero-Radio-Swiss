@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ * SPDX-FileCopyrightText: 2026 MarcS7 - IS0LTD (modifications)
  *
  * SPDX-License-Identifier: MIT
  */
@@ -50,7 +51,7 @@ private:
     lv_obj_t* title_{nullptr};
     lv_obj_t* page_badge_{nullptr};
     lv_obj_t* footer_{nullptr};
-    std::array<RowWidgets, 5> rows_{};
+    std::array<RowWidgets, 6> rows_{};
 };
 
 } // namespace view::widgets

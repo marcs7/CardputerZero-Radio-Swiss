@@ -1,9 +1,17 @@
+/*
+ * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ * SPDX-FileCopyrightText: 2026 MarcS7 - IS0LTD (modifications)
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
 #include "linux_input.h"
 
 #include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 
 #if !USE_DESKTOP
 #include <cerrno>
@@ -35,8 +43,16 @@ KeyReleaseListener key_release_listener = nullptr;
 void* key_release_listener_user_data = nullptr;
 GlobalKeyListener global_key_listener = nullptr;
 void* global_key_listener_user_data = nullptr;
+GlobalKeyListener screen_key_listener = nullptr;
+void* screen_key_listener_user_data = nullptr;
 
 constexpr uint32_t kLongPressMs = 700;
+
+// LORA_KEY_DEBUG=1 prints raw evdev codes and routed keys to stderr.
+bool key_debug() {
+    static const bool enabled = std::getenv("LORA_KEY_DEBUG") != nullptr;
+    return enabled;
+}
 
 #if !USE_DESKTOP
 struct EvdevKeypad {
@@ -69,7 +85,6 @@ size_t nav_key_to_index(uint32_t key) {
 
     switch (key) {
         case '4':
-        case LV_KEY_ESC:
             return 0;
         case '5':
             return 1;
@@ -99,8 +114,12 @@ void dispatch_nav_key(uint32_t key) {
 }
 
 bool emit_global_key(uint32_t key, bool long_pressed) {
-    return global_key_listener &&
-           global_key_listener(key, describe_key(key), long_pressed, global_key_listener_user_data);
+    if (global_key_listener &&
+        global_key_listener(key, describe_key(key), long_pressed, global_key_listener_user_data)) {
+        return true;
+    }
+    return screen_key_listener &&
+           screen_key_listener(key, describe_key(key), long_pressed, screen_key_listener_user_data);
 }
 
 void long_press_timer_cb(lv_timer_t*) {
@@ -124,7 +143,29 @@ void ensure_long_press_timer() {
     }
 }
 
+// CardputerZero prints the arrows on F/Z/X/C (Fn layer). Inside the app the
+// bare keys act as arrows too, so Fn is not needed.
+bool g_text_entry_mode = false;
+
+uint32_t translate_arrow_alias(uint32_t key) {
+    if (g_text_entry_mode) {
+        return key;
+    }
+    switch (key) {
+        case 'f': case 'F': return LV_KEY_UP;
+        case 'z': case 'Z': return LV_KEY_LEFT;
+        case 'x': case 'X': return LV_KEY_DOWN;
+        case 'c': case 'C': return LV_KEY_RIGHT;
+        default: return key;
+    }
+}
+
 void route_key_state(uint32_t key, bool pressed) {
+    key = translate_arrow_alias(key);
+    if (key_debug()) {
+        std::fprintf(stderr, "[key] route key=%u pressed=%d last=%u last_pressed=%d\n", key, pressed,
+                     pressed_key, last_key_pressed);
+    }
     const bool new_hold = pressed && (!last_key_pressed || pressed_key != key);
     if (new_hold) {
         pressed_key = key;
@@ -183,35 +224,78 @@ void key_event_cb(lv_event_t* event) {
 }
 
 #if !USE_DESKTOP
+bool g_shift_down = false;
+
 uint32_t map_evdev_key(uint16_t code) {
+    static constexpr struct {
+        uint16_t code;
+        char ch;
+    } kLetters[] = {
+        {KEY_A, 'a'}, {KEY_B, 'b'}, {KEY_C, 'c'}, {KEY_D, 'd'}, {KEY_E, 'e'}, {KEY_F, 'f'},
+        {KEY_G, 'g'}, {KEY_H, 'h'}, {KEY_I, 'i'}, {KEY_J, 'j'}, {KEY_K, 'k'}, {KEY_L, 'l'},
+        {KEY_M, 'm'}, {KEY_N, 'n'}, {KEY_O, 'o'}, {KEY_P, 'p'}, {KEY_Q, 'q'}, {KEY_R, 'r'},
+        {KEY_S, 's'}, {KEY_T, 't'}, {KEY_U, 'u'}, {KEY_V, 'v'}, {KEY_W, 'w'}, {KEY_X, 'x'},
+        {KEY_Y, 'y'}, {KEY_Z, 'z'}, {KEY_0, '0'}, {KEY_1, '1'}, {KEY_2, '2'}, {KEY_3, '3'},
+        {KEY_4, '4'}, {KEY_5, '5'}, {KEY_6, '6'}, {KEY_7, '7'}, {KEY_8, '8'}, {KEY_9, '9'},
+        {KEY_SPACE, ' '}, {KEY_MINUS, '-'}, {KEY_EQUAL, '='}, {KEY_DOT, '.'}, {KEY_COMMA, ','},
+        {KEY_SLASH, '/'}, {KEY_SEMICOLON, ';'}, {KEY_APOSTROPHE, '\''}, {KEY_LEFTBRACE, '['},
+        {KEY_RIGHTBRACE, ']'}, {KEY_BACKSLASH, '\\'}, {KEY_GRAVE, '`'},
+    };
+    // US layout shift map for the printable keys above.
+    static constexpr struct {
+        char plain;
+        char shifted;
+    } kShift[] = {
+        {'1', '!'}, {'2', '@'}, {'3', '#'}, {'4', '$'}, {'5', '%'}, {'6', '^'}, {'7', '&'},
+        {'8', '*'}, {'9', '('}, {'0', ')'}, {'-', '_'}, {'=', '+'}, {'.', '>'}, {',', '<'},
+        {'/', '?'}, {';', ':'}, {'\'', '"'}, {'[', '{'}, {']', '}'}, {'\\', '|'}, {'`', '~'},
+    };
     switch (code) {
         case KEY_ESC:
             return LV_KEY_ESC;
-        case KEY_LEFT:
+        case KEY_LEFT:  // CardputerZero: Fn+Z
             return LV_KEY_LEFT;
-        case KEY_RIGHT:
+        case KEY_RIGHT:  // Fn+C
             return LV_KEY_RIGHT;
-        case KEY_Z:
-            return 'z';
-        case KEY_C:
-            return 'c';
-        case KEY_4:
-            return '4';
-        case KEY_5:
-            return '5';
-        case KEY_6:
-            return '6';
-        case KEY_7:
-            return '7';
-        case KEY_8:
-            return '8';
+        case KEY_UP:  // Fn+F
+            return LV_KEY_UP;
+        case KEY_DOWN:  // Fn+X
+            return LV_KEY_DOWN;
+        case KEY_ENTER:
+        case KEY_KPENTER:
+            return LV_KEY_ENTER;
+        case KEY_BACKSPACE:
+            return LV_KEY_BACKSPACE;
+        case KEY_TAB:
+            return LV_KEY_NEXT;
         case KEY_SYSRQ:
             return kKeyPrintScreen;
         case KEY_HELP:
             return kKeyHelp;
+        case KEY_HOME:
+            return LV_KEY_HOME;
         default:
-            return 0;
+            break;
     }
+    for (const auto& entry : kLetters) {
+        if (entry.code == code) {
+            char ch = entry.ch;
+            if (g_shift_down && g_text_entry_mode) {
+                if (ch >= 'a' && ch <= 'z') {
+                    ch = static_cast<char>(ch - 'a' + 'A');
+                } else {
+                    for (const auto& s : kShift) {
+                        if (s.plain == ch) {
+                            ch = s.shifted;
+                            break;
+                        }
+                    }
+                }
+            }
+            return static_cast<uint32_t>(static_cast<unsigned char>(ch));
+        }
+    }
+    return 0;
 }
 
 bool has_nav_keys(int fd) {
@@ -225,7 +309,7 @@ bool has_nav_keys(int fd) {
         return (key_bits[code / bits_per_word] & (1UL << (code % bits_per_word))) != 0;
     };
 
-    return has_key(KEY_ESC) || has_key(KEY_LEFT) || has_key(KEY_RIGHT) || has_key(KEY_Z) ||
+    return has_key(KEY_ESC) || has_key(KEY_ENTER) || has_key(KEY_A) || has_key(KEY_LEFT) || has_key(KEY_RIGHT) || has_key(KEY_Z) ||
            has_key(KEY_C) || has_key(KEY_4) || has_key(KEY_5) || has_key(KEY_6) ||
            has_key(KEY_7) || has_key(KEY_8) || has_key(KEY_SYSRQ) || has_key(KEY_HELP);
 }
@@ -244,7 +328,15 @@ void evdev_read_cb(lv_indev_t* indev, lv_indev_data_t* data) {
             continue;
         }
 
+        if (input.code == KEY_LEFTSHIFT || input.code == KEY_RIGHTSHIFT) {
+            g_shift_down = input.value != 0;
+            continue;
+        }
         const auto key = map_evdev_key(input.code);
+        if (key_debug()) {
+            std::fprintf(stderr, "[key] evdev fd=%d code=%u value=%d -> %u\n", keypad->fd, input.code,
+                         input.value, key);
+        }
         if (!key || input.value == 2) {
             continue;
         }
@@ -411,6 +503,18 @@ void clear_global_key_listener(GlobalKeyListener listener, void* user_data) {
     }
 }
 
+void set_screen_key_listener(GlobalKeyListener listener, void* user_data) {
+    screen_key_listener = listener;
+    screen_key_listener_user_data = user_data;
+}
+
+void clear_screen_key_listener(GlobalKeyListener listener, void* user_data) {
+    if (screen_key_listener == listener && screen_key_listener_user_data == user_data) {
+        screen_key_listener = nullptr;
+        screen_key_listener_user_data = nullptr;
+    }
+}
+
 const char* describe_key(uint32_t key) {
     switch (key) {
         case LV_KEY_ESC:
@@ -419,6 +523,12 @@ const char* describe_key(uint32_t key) {
             return "Left";
         case LV_KEY_RIGHT:
             return "Right";
+        case LV_KEY_UP:
+            return "Up";
+        case LV_KEY_DOWN:
+            return "Down";
+        case LV_KEY_ENTER:
+            return "Enter";
         case kKeyPrintScreen:
             return "PrintScreen";
         case kKeyHelp:
@@ -435,6 +545,14 @@ const char* describe_key(uint32_t key) {
         std::snprintf(buffer, sizeof(buffer), "Key_%u", key);
     }
     return buffer;
+}
+
+void set_text_entry_mode(bool enabled) {
+    g_text_entry_mode = enabled;
+}
+
+bool text_entry_mode() {
+    return g_text_entry_mode;
 }
 
 } // namespace platform

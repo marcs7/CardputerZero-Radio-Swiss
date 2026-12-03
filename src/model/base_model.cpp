@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ * SPDX-FileCopyrightText: 2026 MarcS7 - IS0LTD (modifications)
  *
  * SPDX-License-Identifier: MIT
  */
@@ -8,12 +9,31 @@
 
 namespace model {
 
-const char* BaseModel::app_title() const {
-    return "Template App";
+const char* page_name(AppPage page) {
+    switch (page) {
+        case AppPage::Menu: return "RadioSwiss";
+        case AppPage::Aprs: return "APRS VHF";
+        case AppPage::Lora: return "LoRa-APRS";
+        case AppPage::Stations: return "Stations";
+        case AppPage::Settings: return "Settings";
+        case AppPage::Map: return "Map";
+        case AppPage::Beacon: return "Beacon";
+        case AppPage::Scanner: return "Scanner";
+        case AppPage::SubGhz: return "Sub-GHz";
+        case AppPage::Hardware: return "Hardware";
+        case AppPage::Adsb: return "ADS-B";
+        case AppPage::Mesh: return "LoRa Decoder";
+    }
+    return "?";
 }
 
-const char* BaseModel::greeting() const {
-    return "Hello World";
+int nav_index(AppPage page) {
+    const int i = static_cast<int>(page);
+    return i < kNavPageCount ? i : 0;
+}
+
+const char* BaseModel::app_title() const {
+    return "RadioSwiss";
 }
 
 bool BaseModel::dark_mode() const {
@@ -32,13 +52,8 @@ AppPage BaseModel::current_page() const {
     return current_page_;
 }
 
-
 void BaseModel::set_current_page(AppPage page) {
     current_page_ = page;
-}
-
-void BaseModel::toggle_page() {
-    current_page_ = current_page_ == AppPage::Apple ? AppPage::Butter : AppPage::Apple;
 }
 
 } // namespace model

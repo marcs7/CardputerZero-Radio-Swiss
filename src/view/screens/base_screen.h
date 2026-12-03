@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ * SPDX-FileCopyrightText: 2026 MarcS7 - IS0LTD (modifications)
  *
  * SPDX-License-Identifier: MIT
  */
@@ -8,7 +9,7 @@
 
 #include "navbar.h"
 #include "base_viewmodel.h"
-#include "titlebar.h"
+#include "statusbar.h"
 #include "lvgl.h"
 
 #include <memory>
@@ -30,6 +31,14 @@ public:
     void init();
     lv_obj_t* root() const;
 
+    // Key routed to the active screen (after global shortcuts). Return true
+    // when consumed; unconsumed digits 4..8 fall through to page navigation.
+    virtual bool handle_key(uint32_t key, bool long_pressed) {
+        (void)key;
+        (void)long_pressed;
+        return false;
+    }
+
 protected:
     virtual void build_content(lv_obj_t* content) = 0;
 
@@ -41,7 +50,7 @@ private:
     app::AssetManager& assets_;
     lv_obj_t* root_{nullptr};
     lv_obj_t* content_{nullptr};
-    std::unique_ptr<view::widgets::TitleBar> title_bar_;
+    std::unique_ptr<view::widgets::StatusBar> title_bar_;
     std::unique_ptr<view::widgets::NavBar> nav_bar_;
 };
 

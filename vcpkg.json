@@ -1,6 +1,6 @@
 {
-  "name": "template-app-simulator-on-windows",
-  "version": "1.0.0",
+  "name": "radio-swiss-simulator-on-windows",
+  "version": "0.1.0",
   "dependencies": [
     "fmt",
     "libpng",

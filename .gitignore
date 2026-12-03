@@ -146,5 +146,43 @@ compile_commands.json
 temp/
 
 
-# TODOS
+# =========================
+# Agent / AI assistant files (local only, not published)
+# =========================
+AGENTS.md
+CLAUDE.md
+CLAUDE.local.md
+GEMINI.md
+.claude/
+.agents/
+.codex/
+.cursor/
+.aider*
+.github/copilot-instructions.md
+
+# Planning notes / todos
 TODO
+TODO.md
+todos/
+
+# =========================
+# Secrets / credentials
+# =========================
+.env
+.env.*
+.czdev/
+*.pem
+*.key
+*.p12
+*.keystore
+credentials*.json
+secrets*
+
+# =========================
+# Test and debug leftovers
+# =========================
+*.log
+*.raw
+*.pcap
+__pycache__/
+*.pyc

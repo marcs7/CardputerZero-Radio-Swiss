@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ * SPDX-FileCopyrightText: 2026 MarcS7 - IS0LTD (modifications)
  *
  * SPDX-License-Identifier: MIT
  */
@@ -16,7 +17,7 @@
 #include <utility>
 
 #ifndef APP_NAME
-#define APP_NAME "template_app"
+#define APP_NAME "radio_swiss"
 #endif
 
 #ifndef APP_CMAKE_ASSETS_ROOT

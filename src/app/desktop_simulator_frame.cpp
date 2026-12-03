@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ * SPDX-FileCopyrightText: 2026 MarcS7 - IS0LTD (modifications)
  *
  * SPDX-License-Identifier: MIT
  */
@@ -61,6 +62,7 @@ uint32_t map_control_key(SDL_Keycode key) {
         case SDLK_PRINTSCREEN:
             return platform::kKeyPrintScreen;
         case SDLK_HELP:
+        case SDLK_F1:
             return platform::kKeyHelp;
         case SDLK_4:
         case SDLK_KP_4:
@@ -126,7 +128,7 @@ bool DesktopSimulatorFrame::initialize_sdl() {
         return false;
     }
 
-    window_ = SDL_CreateWindow("Template App",
+    window_ = SDL_CreateWindow("RadioSwiss",
                                SDL_WINDOWPOS_CENTERED,
                                SDL_WINDOWPOS_CENTERED,
                                kWidth,
