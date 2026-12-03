@@ -6,7 +6,7 @@
 
 cmake_minimum_required(VERSION 3.31)
 
-project(template_app VERSION 0.2.1 LANGUAGES C CXX)
+project(radio_swiss VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,22 +20,23 @@ set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 set(USE_DESKTOP ON CACHE BOOL "Build the desktop emulator target with LVGL SDL support")
 set(APP_NAME "${PROJECT_NAME}" CACHE STRING "Application name used for installed asset lookup")
 set(APP_ASSETS_ROOT "" CACHE PATH "Optional runtime assets root. Expected subdirectories include fonts/")
-set(APP_CONFIG_FILE "" CACHE FILEPATH "Application config file; defaults to the repository file on desktop and /etc/template-app.conf on device")
+set(APP_CONFIG_FILE "" CACHE FILEPATH "Application config file; defaults to the repository file on desktop and /etc/radio-swiss.conf on device")
 set(APP_KEY_INPUT_DEVICE "" CACHE STRING "Optional Linux evdev keyboard/keypad device path, e.g. /dev/input/event0")
 set(APP_FRAMEBUFFER_DEVICE "/dev/fb0" CACHE STRING "Linux framebuffer device path used by embedded builds")
 set(APP_DRM_DEVICE "/dev/dri/card0" CACHE STRING "Linux DRM device path used when APP_USE_DRM=ON")
 set(APP_DRM_CONNECTOR_ID "-1" CACHE STRING "DRM connector id used when APP_USE_DRM=ON; -1 auto-selects")
 set(APP_USE_DRM OFF CACHE BOOL "Enable LVGL Linux DRM/KMS backend for embedded Linux builds")
 set(CM0_ALLOW_FETCH_DEPS ON CACHE BOOL "Allow downloading missing CM0 BSP/dependencies during cross builds")
+option(RADIOSWISS_BUILD_TESTS "Build host unit tests (APRS library, iGate core, services)" ON)
 # Export compile commands
 # Used for IDE IntelliSense
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON CACHE BOOL "Export compile_commands.json" FORCE)
 
 if(NOT APP_CONFIG_FILE)
     if(USE_DESKTOP)
-        set(APP_CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/config/template-app.conf")
+        set(APP_CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/config/radio-swiss.conf")
     else()
-        set(APP_CONFIG_FILE "/etc/template-app.conf")
+        set(APP_CONFIG_FILE "/etc/radio-swiss.conf")
     endif()
 endif()
 
@@ -396,6 +397,39 @@ endif()
 
 
 # ====================================================
+# Pure C++ core (no LVGL / hardware access): APRS library, station core
+# (iGate, beacons, tracker, digipeater), NMEA, spectrum/scanner math, sysfs detection,
+# ADS-B (Mode S) decoder, Meshtastic decoder, LoRa packet decoder (src/loradec, ported from
+# LoRa Decoder: included as "loradec/<file>.h" so its meshtastic.h does not shadow src/mesh)
+# ====================================================
+file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/aprs/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/igate/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/gps/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/scan/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/hw/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/adsb/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/mesh/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/loradec/*.cpp"
+)
+add_library(${PROJECT_NAME}_igate STATIC ${CORE_SOURCES})
+target_include_directories(${PROJECT_NAME}_igate
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/aprs"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/igate"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/gps"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/scan"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/hw"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/adsb"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/mesh"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        ${PLATFORM_INCLUDE_DIR}
+)
+
+set(THREADS_PREFER_PTHREAD_FLAG ON)
+find_package(Threads REQUIRED)
+
+# ====================================================
 # Platform sources
 # ====================================================
 # Create application platform sources and static library
@@ -404,7 +438,12 @@ file(GLOB_RECURSE PLATFORM_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/*.cpp"
 )
 
-add_library(${PROJECT_NAME}_platform 
+# Simulated backends exist only in the desktop build.
+if(NOT USE_DESKTOP)
+    list(FILTER PLATFORM_SOURCES EXCLUDE REGEX "/src/platform/sim/")
+endif()
+
+add_library(${PROJECT_NAME}_platform
     STATIC
     ${PLATFORM_SOURCES}
 )
@@ -426,6 +465,8 @@ target_compile_definitions(${PROJECT_NAME}_platform
 target_link_libraries(${PROJECT_NAME}_platform
     PUBLIC
         lvgl
+        ${PROJECT_NAME}_igate
+        Threads::Threads
 )
 
 # ====================================================
@@ -444,6 +485,10 @@ add_library(${PROJECT_NAME}_model
 target_include_directories(${PROJECT_NAME}_model
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/src/model"
+)
+target_link_libraries(${PROJECT_NAME}_model
+    PUBLIC
+        ${PROJECT_NAME}_igate
 )
 
 # ====================================================
@@ -494,11 +539,14 @@ target_include_directories(${PROJECT_NAME}_view
         ${CMAKE_CURRENT_SOURCE_DIR}/src/platform
 )
 
+target_compile_definitions(${PROJECT_NAME}_view PRIVATE APP_VERSION="${PROJECT_VERSION}")
+
 target_link_libraries(${PROJECT_NAME}_view
     PUBLIC
         lvgl
         ${PROJECT_NAME}_reactive
         ${PROJECT_NAME}_platform
+        ${PROJECT_NAME}_model
 )
 
 # ====================================================
@@ -589,6 +637,7 @@ target_compile_definitions(${PROJECT_NAME}_core
         APP_FRAMEBUFFER_DEVICE="${APP_FRAMEBUFFER_DEVICE}"
         APP_DRM_DEVICE="${APP_DRM_DEVICE}"
         APP_DRM_CONNECTOR_ID=${APP_DRM_CONNECTOR_ID}
+        APP_VERSION="${PROJECT_VERSION}"
 )
 
 target_link_libraries(${PROJECT_NAME}_core
@@ -628,6 +677,60 @@ target_link_libraries(${PROJECT_NAME}
         ${PROJECT_NAME}_view
         ${PROJECT_NAME}_viewmodel
 )
+
+# ====================================================
+# Host tests
+# ====================================================
+if(RADIOSWISS_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
+    enable_testing()
+    add_executable(radio_swiss_tests tests/aprs_tests.cpp)
+    target_include_directories(radio_swiss_tests PRIVATE tests)
+    target_link_libraries(radio_swiss_tests PRIVATE ${PROJECT_NAME}_igate)
+    add_test(NAME aprs COMMAND radio_swiss_tests)
+
+    # RadioSwiss modules: NMEA, tracker, digipeater, scanner math, hardware detection
+    add_executable(radio_swiss_module_tests tests/radioswiss_tests.cpp)
+    target_link_libraries(radio_swiss_module_tests PRIVATE ${PROJECT_NAME}_igate)
+    add_test(NAME modules COMMAND radio_swiss_module_tests)
+
+    # ADS-B and Meshtastic decoders against published / independently generated vectors.
+    add_executable(radio_swiss_integration_tests tests/integration_tests.cpp)
+    target_link_libraries(radio_swiss_integration_tests PRIVATE ${PROJECT_NAME}_igate)
+    add_test(NAME integrations COMMAND radio_swiss_integration_tests)
+
+    # LoRa packet decoder (Meshtastic ports, MeshCore, LoRaWAN, raw), from LoRa Decoder.
+    add_executable(radio_swiss_loradec_tests tests/loradec_tests.cpp)
+    target_link_libraries(radio_swiss_loradec_tests PRIVATE ${PROJECT_NAME}_igate)
+    add_test(NAME loradec COMMAND radio_swiss_loradec_tests)
+
+    # Services against real direwolf (gen_packets audio), a local fake APRS-IS
+    # server and the simulated LoRa radio. Skips the direwolf part when it is not installed.
+    add_executable(radio_swiss_service_tests
+        tests/service_tests.cpp
+        src/platform/proc/child_process.cpp
+        src/platform/vhf/direwolf_receiver.cpp
+        src/platform/net/aprsis_client.cpp
+        src/platform/radio/lora_service.cpp
+        src/platform/sim/sim_sources.cpp
+        src/platform/sim/sim_tools.cpp
+        src/platform/scan/spectrum_source.cpp
+        src/platform/gps/gps_source.cpp
+        src/platform/adsb/adsb_source.cpp
+        src/platform/adsb/aircraft_lookup.cpp
+    )
+    target_include_directories(radio_swiss_service_tests PRIVATE src/platform)
+    target_compile_definitions(radio_swiss_service_tests PRIVATE USE_DESKTOP=1)
+    target_link_libraries(radio_swiss_service_tests PRIVATE ${PROJECT_NAME}_igate Threads::Threads)
+    add_test(NAME services COMMAND radio_swiss_service_tests)
+
+    # Config file: shipped defaults parse cleanly, saving keeps comments.
+    add_executable(radio_swiss_config_tests tests/config_tests.cpp src/app/application_config.cpp)
+    target_include_directories(radio_swiss_config_tests PRIVATE src/app src/platform)
+    target_compile_definitions(radio_swiss_config_tests PRIVATE USE_DESKTOP=1
+        RADIOSWISS_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(radio_swiss_config_tests PRIVATE ${PROJECT_NAME}_igate Threads::Threads)
+    add_test(NAME config COMMAND radio_swiss_config_tests)
+endif()
 
 # Package deb
 include(cmake/cm0-package.cmake)

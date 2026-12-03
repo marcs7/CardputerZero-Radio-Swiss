@@ -36,7 +36,7 @@ void BaseScreen::init() {
     lv_obj_set_size(root_, view::kScreenWidth, view::kScreenHeight);
     reactive::bind_theme(root_, view_model_.dark_mode_subject(), reactive::ThemeRole::Screen);
 
-    title_bar_ = std::make_unique<view::widgets::TitleBar>(root_, view_model_, assets_);
+    title_bar_ = std::make_unique<view::widgets::StatusBar>(root_, view_model_, assets_);
     title_bar_->build();
 
     nav_bar_ = std::make_unique<view::widgets::NavBar>(root_, view_model_, assets_);

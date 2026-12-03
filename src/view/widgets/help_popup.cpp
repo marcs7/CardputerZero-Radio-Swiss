@@ -21,19 +21,85 @@ struct HelpRow {
     const char* action;
 };
 
-constexpr std::array<HelpRow, 5> kAppleRows = {{
-    {"HOLD ESC / 4", "Exit"},
-    {"5", "Text weight"},
-    {"6", "Light / dark"},
-    {"7", "Version info"},
-    {"8", "Open counter"},
-}};
+struct PageHelp {
+    const char* badge;
+    std::array<HelpRow, 6> rows;
+};
 
-constexpr std::array<HelpRow, 3> kButterRows = {{
-    {"ESC", "Back to home"},
-    {"Z / LEFT", "Decrease"},
-    {"C / RIGHT", "Increase"},
-}};
+constexpr PageHelp kPageHelp[model::kPageCount] = {
+    {"MENU", {{{"ARROWS", "Move between modules"},
+               {"ENTER", "Open the module"},
+               {"4 5 6 7 8", "Menu APRS LoRa Stat. Cfg"},
+               {"ESC", "Back here from a module"},
+               {"T", "Light / dark theme"},
+               {"HOLD ESC", "Exit RadioSwiss"}}}},
+    {"APRS VHF", {{{"UP / DOWN", "Select packet"},
+                   {"ENTER", "Packet detail"},
+                   {"G", "Filter VHF+NET/VHF/gated"},
+                   {"V", "VHF receiver on / off"},
+                   {"B", "Send position beacon now"},
+                   {"E", "Clear the packet log"}}}},
+    {"LORA", {{{"UP / DOWN", "Select packet"},
+               {"ENTER", "Packet detail"},
+               {"D", "Digipeater on / off (TX)"},
+               {"G", "LoRa > APRS-IS gate on / off"},
+               {"B", "Send position beacon now"},
+               {"E", "Clear the packet log"}}}},
+    {"STATIONS", {{{"UP / DOWN", "Select station"},
+                   {"ENTER", "Station details"},
+                   {"S", "Sort by time / distance"},
+                   {"R", "RF only / all"},
+                   {"M", "Show on the map"},
+                   {"E", "Clear list"}}}},
+    {"SETTINGS", {{{"UP / DOWN", "Select row"},
+                   {"LEFT / RIGHT", "Change value"},
+                   {"ENTER", "Edit text / toggle"},
+                   {"ESC / ENTER", "Cancel / save the edit"},
+                   {"T", "Light / dark theme"},
+                   {"", "RadioSwiss - MarcS7 IS0LTD"}}}},
+    {"MAP", {{{"LEFT / RIGHT", "Select station"},
+              {"UP / DOWN", "Zoom in / out"},
+              {"A", "Automatic range"},
+              {"", "VHF green, LoRa blue, NET grey"},
+              {"", "Centre: fixed or GPS position"},
+              {"ESC", "Back to the menu"}}}},
+    {"BEACON", {{{"B", "Send position beacon now"},
+                 {"P", "Position: fixed / GPS"},
+                 {"S", "SmartBeaconing on / off"},
+                 {"N", "APRS-IS beacon interval"},
+                 {"L", "LoRa beacon interval (TX)"},
+                 {"ENTER", "Edit position in Settings"}}}},
+    {"SCANNER", {{{"LEFT / RIGHT", "Band preset"},
+                  {"ENTER", "Start / stop the sweep"},
+                  {"UP / DOWN", "Select peak"},
+                  {"P", "Peak hold on / off"},
+                  {"", "APRS VHF paused meanwhile"},
+                  {"ESC", "Stop and back to the menu"}}}},
+    {"SUB-GHZ", {{{"LEFT / RIGHT", "Band / analyzer"},
+                  {"ENTER", "Start / stop the sweep"},
+                  {"UP / DOWN", "Select peak"},
+                  {"P", "Peak hold on / off"},
+                  {"", "Cap CC1101, receive only"},
+                  {"ESC", "Stop and back to the menu"}}}},
+    {"HARDWARE", {{{"R", "Detect the cap again"},
+                   {"UP / DOWN", "Scroll"},
+                   {"", "SDR: RTL-SDR on USB"},
+                   {"", "CAP: LoRa-1262 / CC1101"},
+                   {"", "GPS: on the Cap LoRa-1262"},
+                   {"ESC", "Back to the menu"}}}},
+    {"ADS-B", {{{"UP / DOWN", "Select aircraft"},
+                {"ENTER", "Aircraft details"},
+                {"S", "Sort: distance/alt./recent"},
+                {"", "RTL-SDR on 1090 MHz, RX only"},
+                {"", "APRS VHF paused meanwhile"},
+                {"ESC", "Stop and back to the menu"}}}},
+    {"DECODER", {{{"LEFT / RIGHT", "Preset Mesh/MeshCore/LW"},
+                  {"UP / DOWN", "Select packet / node"},
+                  {"ENTER", "Decoded fields + hex"},
+                  {"N", "Packets / messages / nodes"},
+                  {"E", "Clear   (receive only)"},
+                  {"ESC", "Stop, LoRa-APRS resumes"}}}},
+};
 
 } // namespace
 
@@ -58,7 +124,7 @@ void HelpPopup::build() {
 
     panel_ = lv_obj_create(core_obj_);
     lv_obj_remove_style_all(panel_);
-    lv_obj_set_size(panel_, 292, 146);
+    lv_obj_set_size(panel_, 300, 150);
     lv_obj_center(panel_);
     lv_obj_set_style_radius(panel_, 6, 0);
     lv_obj_set_style_bg_opa(panel_, LV_OPA_COVER, 0);
@@ -85,11 +151,11 @@ void HelpPopup::build() {
 
     auto* rows = lv_obj_create(panel_);
     lv_obj_remove_style_all(rows);
-    lv_obj_set_size(rows, 268, 88);
-    lv_obj_align(rows, LV_ALIGN_TOP_MID, 0, 35);
+    lv_obj_set_size(rows, 268, 92);
+    lv_obj_align(rows, LV_ALIGN_TOP_MID, 0, 30);
     lv_obj_set_flex_flow(rows, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(rows, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(rows, 1, 0);
+    lv_obj_set_style_pad_row(rows, 0, 0);
     lv_obj_clear_flag(rows, LV_OBJ_FLAG_SCROLLABLE);
 
     auto* key_font = assets_.load_standard_font(11);
@@ -97,17 +163,19 @@ void HelpPopup::build() {
     for (auto& widgets : rows_) {
         widgets.row = lv_obj_create(rows);
         lv_obj_remove_style_all(widgets.row);
-        lv_obj_set_size(widgets.row, LV_PCT(100), 16);
+        lv_obj_set_size(widgets.row, LV_PCT(100), 15);
         lv_obj_clear_flag(widgets.row, LV_OBJ_FLAG_SCROLLABLE);
 
         widgets.key = lv_label_create(widgets.row);
-        lv_obj_set_width(widgets.key, 82);
+        lv_obj_set_size(widgets.key, 96, 15);
+        lv_label_set_long_mode(widgets.key, LV_LABEL_LONG_DOT);
         lv_obj_set_style_text_font(widgets.key, key_font ? key_font : &lv_font_montserrat_12, 0);
         lv_obj_set_style_text_align(widgets.key, LV_TEXT_ALIGN_LEFT, 0);
         lv_obj_align(widgets.key, LV_ALIGN_LEFT_MID, 0, 0);
 
         widgets.action = lv_label_create(widgets.row);
-        lv_obj_set_width(widgets.action, 176);
+        lv_obj_set_size(widgets.action, 172, 15);
+        lv_label_set_long_mode(widgets.action, LV_LABEL_LONG_DOT);
         lv_obj_set_style_text_font(widgets.action,
                                    action_font ? action_font : &lv_font_montserrat_12,
                                    0);
@@ -156,16 +224,16 @@ bool HelpPopup::visible() const {
 }
 
 void HelpPopup::update_rows(model::AppPage page) {
-    const bool butter = page == model::AppPage::Butter;
-    lv_label_set_text(page_badge_, butter ? "COUNTER" : "HOME");
+    const auto index = static_cast<std::size_t>(page);
+    const auto& help = kPageHelp[index < model::kPageCount ? index : 0];
+    lv_label_set_text(page_badge_, help.badge);
     for (std::size_t i = 0; i < rows_.size(); ++i) {
-        const bool row_visible = butter ? i < kButterRows.size() : i < kAppleRows.size();
-        if (!row_visible) {
+        const auto& row = help.rows[i];
+        if (row.key[0] == '\0' && row.action[0] == '\0') {
             lv_obj_add_flag(rows_[i].row, LV_OBJ_FLAG_HIDDEN);
             continue;
         }
         lv_obj_remove_flag(rows_[i].row, LV_OBJ_FLAG_HIDDEN);
-        const auto& row = butter ? kButterRows[i] : kAppleRows[i];
         lv_label_set_text(rows_[i].key, row.key);
         lv_label_set_text(rows_[i].action, row.action);
     }
