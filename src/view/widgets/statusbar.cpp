@@ -98,9 +98,11 @@ void StatusBar::build() {
     lv_obj_align(battery_, LV_ALIGN_RIGHT_MID, -42, 0);
     clock_ = lv_label_create(core_obj_);
     lv_obj_set_style_text_font(clock_, small, 0);
-    lv_obj_set_size(clock_, 34, lv_font_get_line_height(small));
+    // Wide enough for "00:00" (zeros are the widest digits); clipped, never wrapped.
+    lv_label_set_long_mode(clock_, LV_LABEL_LONG_CLIP);
+    lv_obj_set_size(clock_, 38, lv_font_get_line_height(small));
     lv_obj_set_style_text_align(clock_, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_align(clock_, LV_ALIGN_RIGHT_MID, -4, 0);
+    lv_obj_align(clock_, LV_ALIGN_RIGHT_MID, -2, 0);
 
     reactive::observe_obj(core_obj_, view_model_.status_version_subject(), refresh_cb, this);
     reactive::observe_obj(core_obj_, view_model_.dark_mode_subject(), refresh_cb, this);

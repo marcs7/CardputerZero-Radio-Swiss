@@ -121,7 +121,16 @@ void iq_to_magnitude(const uint8_t* iq, std::size_t pairs, std::vector<uint16_t>
 // Synthesizes clean magnitude samples of a frame (preamble + PPM bits), for tests and the simulator.
 void frame_to_magnitude(const Frame& f, std::size_t bits, uint16_t high, uint16_t low, std::vector<uint16_t>& out);
 
+// Past position of an aircraft, for the trail on the map.
+struct TrackPoint {
+    double lat{0};
+    double lon{0};
+    int altitude_ft{0};  // 0 when unknown
+    double t{0};         // tracker clock
+};
+
 struct Aircraft {
+    static constexpr std::size_t kTrailMax = 64;
     uint32_t icao{0};
     std::string callsign;
     bool has_altitude{false};
@@ -146,6 +155,9 @@ struct Aircraft {
     bool have_even{false}, have_odd{false};
     uint32_t even_lat{0}, even_lon{0}, odd_lat{0}, odd_lon{0};
     double even_t{0}, odd_t{0};
+    // Decoded positions, oldest first (at most kTrailMax): a point is added when the
+    // aircraft has moved at least 300 m or 20 s have passed since the last one.
+    std::vector<TrackPoint> trail;
 };
 
 class Tracker {

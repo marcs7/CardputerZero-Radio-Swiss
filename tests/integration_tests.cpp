@@ -147,6 +147,35 @@ void test_adsb_encode_and_demod() {
     CHECK(t.aircraft().empty());
 }
 
+// Trail for the map: a point per 300 m or 20 s, capped at kTrailMax, oldest dropped.
+void test_adsb_trail() {
+    const uint32_t icao = 0x4CA2B1;
+    adsb::Tracker t;
+    double now = 0;
+    auto fly = [&](double lat, double lon) {
+        // Even + odd pair at the same spot, 1 s apart.
+        t.update(adsb::decode(adsb::encode_position(icao, lat, lon, 30000, false), 112), now += 1.0);
+        t.update(adsb::decode(adsb::encode_position(icao, lat, lon, 30000, true), 112), now += 1.0);
+    };
+    fly(43.70, 11.20);
+    fly(43.70, 11.20);  // same place, 2 s later: no new point
+    CHECK(t.aircraft().size() == 1);
+    if (t.aircraft().empty()) return;
+    CHECK(t.aircraft()[0].trail.size() == 1);
+    fly(43.71, 11.20);  // ~1.1 km north: new point
+    CHECK(t.aircraft()[0].trail.size() == 2);
+    CHECK(near(t.aircraft()[0].trail.back().lat, 43.71, 1e-3));
+    CHECK(t.aircraft()[0].trail.back().altitude_ft == 30000);
+    now += 25.0;
+    fly(43.71, 11.20);  // not moved but 25 s later: new point
+    CHECK(t.aircraft()[0].trail.size() == 3);
+    for (int i = 0; i < 100; ++i) fly(43.72 + i * 0.01, 11.20);
+    const auto& tr = t.aircraft()[0].trail;
+    CHECK(tr.size() == adsb::Aircraft::kTrailMax);
+    CHECK(near(tr.back().lat, 43.72 + 99 * 0.01, 1e-3));
+    CHECK(tr.front().t < tr.back().t);
+}
+
 void test_aes() {
     const auto key = hex("000102030405060708090a0b0c0d0e0f");
     const auto pt = hex("00112233445566778899aabbccddeeff");
@@ -390,6 +419,7 @@ int main() {
     test_icao_country();
     test_adsbdb();
     test_adsb_encode_and_demod();
+    test_adsb_trail();
     test_aes();
     test_meshtastic();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);

@@ -506,6 +506,24 @@ void Tracker::set_reference(bool valid, double lat, double lon) {
     ref_lon_ = lon;
 }
 
+namespace {
+
+// Adds the current position to the trail when it moved far enough or enough time passed.
+void append_trail(Aircraft& a, double now_s) {
+    constexpr double kMinMoveKm = 0.3;
+    constexpr double kMinGapS = 20.0;
+    if (!a.trail.empty()) {
+        const auto& last = a.trail.back();
+        const double dy = (a.lat - last.lat) * 111.2;
+        const double dx = (a.lon - last.lon) * 111.2 * std::cos(a.lat * 3.14159265358979323846 / 180.0);
+        if (dx * dx + dy * dy < kMinMoveKm * kMinMoveKm && now_s - last.t < kMinGapS) return;
+    }
+    if (a.trail.size() >= Aircraft::kTrailMax) a.trail.erase(a.trail.begin());
+    a.trail.push_back({a.lat, a.lon, a.has_altitude ? a.altitude_ft : 0, now_s});
+}
+
+} // namespace
+
 bool Tracker::update(const Message& m, double now_s) {
     if (!m.valid) return false;
     auto it = std::find_if(aircraft_.begin(), aircraft_.end(), [&](const Aircraft& a) { return a.icao == m.icao; });
@@ -571,6 +589,7 @@ bool Tracker::update(const Message& m, double now_s) {
             a.lat = lat;
             a.lon = lon;
             a.has_position = true;
+            append_trail(a, now_s);
         }
     }
     return true;

@@ -20,6 +20,9 @@ with country and route, LoRa decoder (Meshtastic, MeshCore, LoRaWAN).</p>
   <img src="screenshot/adsb.png" alt="ADS-B aircraft" width="320" />
   <img src="screenshot/mesh.png" alt="LoRa decoder" width="320" />
 </p>
+<p align="center">
+  <img src="screenshot/adsb_map.png" alt="ADS-B map" width="320" />
+</p>
 
 ## Modules
 
@@ -31,7 +34,7 @@ with country and route, LoRa decoder (Meshtastic, MeshCore, LoRaWAN).</p>
 | **Stations / Map** | – | Heard list (VHF, LoRa, NET) with distance, bearing and locator; polar map around your position. |
 | **Scanner** | RTL-SDR | Band sweeps with `rtl_power`: 2 m, 70 cm, PMR446, airband, marine, FM broadcast, ISM 433, SRD 868, 6 m, 23 cm. Live trace, peak hold, strongest signals. The APRS VHF receiver is paused while the scanner owns the dongle and resumes afterwards. |
 | **Sub-GHz** | Cap CC1101 | RSSI sweep of 433 / 868 / 315 / 915 MHz and 70 cm, plus an **analyzer** of the frequencies used by remotes and sensors. Receive only. *Experimental: see below.* |
-| **ADS-B** | RTL-SDR | Raw IQ from `rtl_sdr` at 1090 MHz / 2 MS/s, decoded in the app: DF17/18 (callsign, CPR position, altitude, velocity, emitter category, emergency status), DF11 and the DF4/5/20/21 surveillance replies (altitude, **squawk**, on ground; accepted only for aircraft already confirmed by a CRC-checked frame). Offline **country of registration** from the ICAO address block. Optional online data from [adsbdb.com](https://www.adsbdb.com) via `curl`: **registration, type, operator and route** (origin → destination, flagged when the aircraft is far from that route). Emergency squawks (7500/7600/7700) are shown in red. The APRS VHF receiver is paused meanwhile; needs a 1090 MHz antenna. |
+| **ADS-B** | RTL-SDR | Raw IQ from `rtl_sdr` at 1090 MHz / 2 MS/s, decoded in the app: DF17/18 (callsign, CPR position, altitude, velocity, emitter category, emergency status), DF11 and the DF4/5/20/21 surveillance replies (altitude, **squawk**, on ground; accepted only for aircraft already confirmed by a CRC-checked frame). Offline **country of registration** from the ICAO address block. Optional online data from [adsbdb.com](https://www.adsbdb.com) via `curl`: **registration, type, operator and route** (origin → destination, flagged when the aircraft is far from that route). Emergency squawks (7500/7600/7700) are shown in red. A **map** shows the selected aircraft with its trail, heading, the other aircraft and the airports of its route. The APRS VHF receiver is paused meanwhile; needs a 1090 MHz antenna. |
 | **LoRa decoder** | Cap LoRa-1262 | Receive-only, with the decoder of the author's *LoRa Decoder* app. Presets: Meshtastic (EU868 LongFast/MediumFast/LongSlow, EU433, US), MeshCore (EU Narrow, EU Legacy, US), LoRaWAN 868.1 (SF7/SF12). Every frame is decoded: **Meshtastic** (AES-CTR on every preset channel with the default key plus yours; text, position, node info, telemetry, traceroute, routing, waypoint, neighbor info…), **MeshCore** (adverts with name and position, Public channel and your channels verified and decrypted, path of repeaters), **LoRaWAN** (MAC header, DevAddr/NetID, join EUIs, FCnt; payload stays encrypted), otherwise raw hex/ASCII. Views: packets (decoded fields + hex dump), Meshtastic messages, Meshtastic nodes. LoRa-APRS is paused meanwhile. |
 | **Hardware** | – | What was detected: RTL-SDR, cap type and how it was recognised, 5 V rail, GPS, network, helper tools. `R` probes the cap again. |
 
@@ -140,8 +143,15 @@ Dots: VHF green, LoRa blue, APRS-IS grey; centre on the fixed or GPS position.
 | --- | --- |
 | `↑` `↓` | Select aircraft |
 | `Enter` | Details: country, squawk, category, registration, type, operator, route; `↑` `↓` scroll |
+| `M` | Map of the selected aircraft (from the list or the details) |
 | `S` | Sort by distance / altitude / recent |
 | `Esc` | Stop and back to the menu (APRS VHF resumes) |
+
+On the map (`M`): `←` `→` next / previous aircraft, `↑` `↓` zoom, `A` automatic range, `Enter` details,
+`Esc` or `M` back to the list. It shows the selected aircraft with its trail (last positions) and heading,
+the other aircraft as grey dots, and the origin / destination airports of its route (hollow on the edge
+when they are out of range). The map is centred on your fixed or GPS position, or on the aircraft when
+you have none.
 
 **LoRa Decoder**
 
