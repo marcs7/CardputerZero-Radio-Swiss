@@ -489,4 +489,24 @@ void Core::clear_stations() {
     ++station_version_;
 }
 
+std::size_t Core::restore_session(const std::deque<PacketRecord>& log, const std::vector<Station>& stations) {
+    log_.clear();
+    stations_.clear();
+    uint64_t max_seq = seq_;
+    // Keep the newest entries (front), drop older ones if there are too many.
+    const std::size_t log_keep = std::min(log.size(), kMaxLog);
+    for (std::size_t i = 0; i < log_keep; ++i) {
+        log_.push_back(log[i]);
+        max_seq = std::max(max_seq, log[i].seq);
+    }
+    const std::size_t stations_keep = std::min(stations.size(), kMaxStations);
+    for (std::size_t i = 0; i < stations_keep; ++i) {
+        stations_.push_back(stations[i]);
+    }
+    seq_ = max_seq;
+    ++log_version_;
+    ++station_version_;
+    return log_keep + stations_keep;
+}
+
 } // namespace igate

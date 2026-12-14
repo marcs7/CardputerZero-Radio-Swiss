@@ -19,6 +19,7 @@
 #include "igate.h"
 #include "igate_core.h"
 #include "nmea.h"
+#include "session_store.h"
 #include "settings.h"
 #include "spectrum.h"
 #include "tracker.h"
@@ -497,9 +498,53 @@ void test_hw_detect() {
     std::filesystem::remove_all(root);
 }
 
+void test_session_persistence() {
+    const auto path = std::filesystem::temp_directory_path() / "radioswiss_session_test.jsonl";
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+    std::deque<igate::PacketRecord> log;
+    std::vector<igate::Station> stations;
+    // Missing file: load fails cleanly.
+    CHECK(!igate::load_session(path.string(), log, stations));
+
+    // Populate a session from LoRa packets.
+    Harness h(station());
+    h.lora("IS0ABC-7>APLRT1,WIDE1-1:!3913.43N/00907.30E>car");
+    h.lora("IS0DEF-9>APLRT1,WIDE1-1:>status text");
+    CHECK(igate::save_session(path.string(), h.core.log(), h.core.stations()));
+
+    log.clear();
+    stations.clear();
+    CHECK(igate::load_session(path.string(), log, stations));
+    CHECK_EQ(log.size(), std::size_t{2});
+    CHECK(!stations.empty());
+
+    // Round-trip into a fresh core recovers the log and heard list.
+    igate::Core restored;
+    const std::size_t n = restored.restore_session(log, stations);
+    CHECK_EQ(n, log.size() + stations.size());
+    CHECK_EQ(restored.log().size(), log.size());
+    CHECK_EQ(restored.stations().size(), stations.size());
+    CHECK(restored.log().front().seq >= restored.log().back().seq);
+
+    // Corrupted lines are skipped, valid ones survive.
+    {
+        std::ofstream out(path, std::ios::binary | std::ios::app);
+        out << "this is not json\n";
+        out << "{\"t\":\"log\",\"seq\":99999}\n";
+    }
+    log.clear();
+    stations.clear();
+    CHECK(igate::load_session(path.string(), log, stations));
+    CHECK_EQ(log.size(), std::size_t{2});
+
+    std::filesystem::remove(path, ec);
+}
+
 } // namespace
 
 int main() {
+    test_session_persistence();
     test_nmea();
     test_tracker();
     test_digipeater();

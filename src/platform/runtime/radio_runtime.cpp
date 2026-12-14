@@ -8,6 +8,7 @@
 
 #include "net/aprsis_client.h"
 #include "vhf/direwolf_receiver.h"
+#include "session_store.h"
 
 #if USE_DESKTOP
 #include "sim/sim_sources.h"
@@ -16,6 +17,7 @@
 
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
 
 namespace platform::runtime {
 namespace {
@@ -169,6 +171,29 @@ void RadioRuntime::start() {
         return;
     }
     started_ = true;
+    if (!config_.work_dir.empty()) {
+        std::error_code dir_error;
+        std::filesystem::create_directories(config_.work_dir, dir_error);
+        session_path_ = config_.work_dir;
+        if (!session_path_.empty() && session_path_.back() != '/') {
+            session_path_ += '/';
+        }
+        session_path_ += "session.jsonl";
+        std::deque<igate::PacketRecord> log;
+        std::vector<igate::Station> stations;
+        if (igate::load_session(session_path_, log, stations)) {
+            const std::size_t n = core_.restore_session(log, stations);
+            session_saved_log_version_ = core_.log_version();
+            session_saved_station_version_ = core_.station_version();
+            if (!log.empty()) {
+                last_logged_seq_ = log.front().seq;
+            }
+            std::printf("[radioswiss][I] session: restored %zu records from %s\n", n, session_path_.c_str());
+        } else {
+            std::printf("[radioswiss][I] session: no session file at %s\n", session_path_.c_str());
+        }
+        std::fflush(stdout);
+    }
     hw_->start();
     cap_ = hw_->probe_cap();
     std::printf("[radioswiss][I] cap: %s (%s)\n", ::hw::cap_type_name(cap_), hw_->status().cap_detail.c_str());
@@ -184,12 +209,38 @@ void RadioRuntime::stop() {
         return;
     }
     started_ = false;
+    save_session_now();
     stop_tool();
     vhf_->stop();
     aprsis_->stop();
     lora_->stop();
     gps_->stop();
     hw_->stop();
+}
+
+void RadioRuntime::save_session_now() {
+    if (session_path_.empty()) {
+        return;
+    }
+    if (igate::save_session(session_path_, core_.log(), core_.stations())) {
+        session_saved_log_version_ = core_.log_version();
+        session_saved_station_version_ = core_.station_version();
+        session_save_failed_ = false;
+    } else if (!session_save_failed_) {
+        session_save_failed_ = true;
+        std::printf("[radioswiss][W] session: failed to write %s\n", session_path_.c_str());
+        std::fflush(stdout);
+    }
+}
+
+void RadioRuntime::save_session_if_changed() {
+    if (session_path_.empty()) {
+        return;
+    }
+    if (core_.log_version() == session_saved_log_version_ && core_.station_version() == session_saved_station_version_) {
+        return;
+    }
+    save_session_now();
 }
 
 void RadioRuntime::reprobe_cap() {
@@ -368,6 +419,11 @@ void RadioRuntime::poll() {
     if (fresh > 0) {
         last_logged_seq_ = log.front().seq;
         std::fflush(stdout);
+    }
+    // Persist outside the packet path: roughly every 3 s when something changed.
+    if (++session_save_ticks_ >= 60) {
+        session_save_ticks_ = 0;
+        save_session_if_changed();
     }
 }
 

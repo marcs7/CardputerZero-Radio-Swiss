@@ -130,6 +130,8 @@ private:
     void start_aprsis();
     void start_lora();
     void start_gps();
+    void save_session_if_changed();
+    void save_session_now();
 
     RuntimeConfig config_;
     igate::Core core_;
@@ -158,6 +160,11 @@ private:
     uint32_t seen_fix_seq_{0};
     bool started_{false};
     uint64_t last_logged_seq_{0};
+    std::string session_path_;
+    uint64_t session_saved_log_version_{0};
+    uint64_t session_saved_station_version_{0};
+    int session_save_ticks_{0};
+    bool session_save_failed_{false};
 };
 
 std::string resolve_backend(const std::string& requested, const char* device_default);

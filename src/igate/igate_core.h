@@ -151,6 +151,9 @@ public:
     const Stats& stats() const { return stats_; }
     void clear_log();
     void clear_stations();
+    // Replace the log and heard list with a previously persisted session.
+    // Best-effort: entries are clamped to the compile-time limits. Returns the number of records restored.
+    std::size_t restore_session(const std::deque<PacketRecord>& log, const std::vector<Station>& stations);
 
     // Seconds until the next beacon (-1 = disabled / not possible).
     int seconds_to_is_beacon(SteadyTime now) const;
