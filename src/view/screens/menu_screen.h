@@ -11,6 +11,7 @@
 #include "base_screen.h"
 
 #include <array>
+#include <string>
 
 namespace screen {
 
@@ -32,6 +33,12 @@ private:
     std::array<lv_obj_t*, kTiles> icons_{};
     std::array<lv_obj_t*, kTiles> names_{};
     std::array<lv_obj_t*, kTiles> states_{};
+
+    // Last applied values, so refresh() only touches the LVGL objects that changed.
+    std::array<bool, kTiles> tile_selected_{};
+    std::array<std::string, kTiles> state_label_text_{};
+    std::array<uint32_t, kTiles> state_color_px_{};
+    std::array<lv_opa_t, kTiles> state_opa_full_{};
 };
 
 } // namespace screen

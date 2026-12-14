@@ -223,15 +223,31 @@ void MenuScreen::refresh() {
 
     for (std::size_t i = 0; i < kTiles; ++i) {
         const bool selected = static_cast<int>(i) == sel;
-        lv_obj_set_style_bg_color(tiles_[i], selected ? colors.primary : colors.button, 0);
-        lv_obj_set_style_bg_opa(tiles_[i], selected ? LV_OPA_30 : LV_OPA_COVER, 0);
-        lv_obj_set_style_border_width(tiles_[i], selected ? 2 : 1, 0);
-        lv_obj_set_style_border_color(tiles_[i], selected ? colors.primary : colors.border, 0);
-        lv_obj_set_style_text_color(icons_[i], selected ? colors.primary : colors.text, 0);
-        lv_obj_set_style_text_color(names_[i], colors.text, 0);
-        lv_label_set_text(states_[i], state[i].c_str());
-        lv_obj_set_style_text_color(states_[i], tone[i] == Tone::Off ? colors.text : tone_color(tone[i], colors), 0);
-        lv_obj_set_style_text_opa(states_[i], tone[i] == Tone::Off ? LV_OPA_60 : LV_OPA_COVER, 0);
+        // Only touch a style/label when it actually changes: refresh() runs on every
+        // status tick (~4 Hz) and every setter invalidates the area, which would make
+        // the UI repaint the whole screen continuously and pin one CPU core.
+        if (tile_selected_[i] != selected) {
+            tile_selected_[i] = selected;
+            lv_obj_set_style_bg_color(tiles_[i], selected ? colors.primary : colors.button, 0);
+            lv_obj_set_style_bg_opa(tiles_[i], selected ? LV_OPA_30 : LV_OPA_COVER, 0);
+            lv_obj_set_style_border_width(tiles_[i], selected ? 2 : 1, 0);
+            lv_obj_set_style_border_color(tiles_[i], selected ? colors.primary : colors.border, 0);
+            lv_obj_set_style_text_color(icons_[i], selected ? colors.primary : colors.text, 0);
+        }
+        if (state_label_text_[i] != state[i]) {
+            state_label_text_[i] = state[i];
+            lv_label_set_text(states_[i], state[i].c_str());
+        }
+        const lv_color_t state_color = tone[i] == Tone::Off ? colors.text : tone_color(tone[i], colors);
+        const lv_opa_t state_opa = tone[i] == Tone::Off ? LV_OPA_60 : LV_OPA_COVER;
+        // lv_color_t has no operator!=, compare the raw pixel value instead.
+        const uint32_t state_px = lv_color_to_u32(state_color);
+        if (state_color_px_[i] != state_px || state_opa_full_[i] != state_opa) {
+            state_color_px_[i] = state_px;
+            state_opa_full_[i] = state_opa;
+            lv_obj_set_style_text_color(states_[i], state_color, 0);
+            lv_obj_set_style_text_opa(states_[i], state_opa, 0);
+        }
     }
 }
 

@@ -19,12 +19,15 @@
 #include "toast.h"
 #include "runtime/radio_runtime.h"
 
+#include <algorithm>
+#include <chrono>
 #include <csignal>
 #include <strings.h>
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <thread>
 #include <unistd.h>
 
 #if USE_DESKTOP
@@ -406,8 +409,9 @@ int Application::run() {
            && simulator_frame.process_events()
 #endif
     ) {
-        lv_timer_handler();
-        lv_delay_ms(5);
+        const uint32_t wait_ms = lv_timer_handler();
+        std::this_thread::sleep_for(
+            std::chrono::milliseconds(std::clamp(wait_ms, 1u, 50u)));
     }
 
     if (quit_observer) {
