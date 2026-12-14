@@ -8,6 +8,8 @@
 LoRa-APRS digipeater and tracker, GPS SmartBeaconing, RTL-SDR and CC1101 spectrum scanners, ADS-B receiver
 with country and route, LoRa decoder (Meshtastic, MeshCore, LoRaWAN).</p>
 
+<p align="center"><strong><a href="CHANGELOG.md">See the changelog for new features and release notes</a></strong></p>
+
 <p align="center">
   <img src="screenshot/menu.png" alt="Main menu" width="320" />
   <img src="screenshot/aprs.png" alt="APRS VHF" width="320" />

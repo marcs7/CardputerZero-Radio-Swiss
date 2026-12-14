@@ -2,7 +2,7 @@
 
 Le modifiche sono raggruppate per release. **[Unreleased]** raccoglie il lavoro in `develop`: non implica che sia già disponibile nello store o in un pacchetto stabile. Prima della pubblicazione, aggiornare la versione in `CMakeLists.txt` e `app-builder.json` e spostare le note nella sezione della release.
 
-## [Unreleased] — prossima release prevista: 0.2.0
+## [0.2.0] — 2026-12-14
 
 ### Nuove feature
 
@@ -33,6 +33,8 @@ password=
 La pagina Settings permette di attivare/disattivare l'uscita e cambiare broker (`host` o `host:porta`) e topic. TLS e credenziali si impostano nel file di configurazione; la password è memorizzata in chiaro, quindi proteggere l'accesso al file. Per TLS usare `tls=yes` e la porta TLS del broker, tipicamente `8883`.
 
 Il client usa MQTT 3.1.1, QoS 0, senza retain; mantiene la connessione e ritenta con backoff se il broker non è disponibile. La pubblicazione è best effort: QoS 0 non garantisce la consegna. APRS.fi non è supportato come destinazione di upload: il servizio offre API di consultazione, non un endpoint pubblico per inviare pacchetti.
+
+## [Unreleased]
 
 ## [0.1.1]
 
