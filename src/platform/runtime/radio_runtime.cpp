@@ -7,6 +7,7 @@
 #include "radio_runtime.h"
 
 #include "net/aprsis_client.h"
+#include "net/mqtt_link.h"
 #include "vhf/direwolf_receiver.h"
 #include "session_store.h"
 
@@ -65,6 +66,7 @@ RadioRuntime::RadioRuntime(RuntimeConfig config) : config_(std::move(config)), c
 #endif
     if (!vhf_) vhf_ = std::make_unique<vhf::DirewolfReceiver>();
     if (!aprsis_) aprsis_ = std::make_unique<net::AprsIsClient>();
+    mqtt_ = std::make_unique<net::MqttLink>();
     if (!lora_) lora_ = std::make_unique<radio::LoraService>(std::make_unique<radio::Sx1262>(config_.sx1262));
     if (!gps_) gps_ = std::make_unique<gps::SerialGps>();
 
@@ -105,6 +107,81 @@ bool RadioRuntime::gps_available() const {
     // The GNSS receiver is on the Cap LoRa-1262; another device path means an external receiver.
     return gps_backend_ == "sim" || cap_ == ::hw::CapType::Lora1262 ||
            config_.settings.gps_device != "/dev/serial0";
+}
+
+namespace {
+std::string json_escape(const std::string& in) {
+    std::string out;
+    out.reserve(in.size() + 8);
+    for (const unsigned char c : in) {
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    char buf[8];
+                    std::snprintf(buf, sizeof(buf), "\\u%04x", c);
+                    out += buf;
+                } else {
+                    out.push_back(static_cast<char>(c));
+                }
+        }
+    }
+    return out;
+}
+} // namespace
+
+void RadioRuntime::start_mqtt() {
+    mqtt_->stop();
+    const auto& s = config_.settings;
+    if (!s.mqtt_enabled) {
+        return;
+    }
+    net::MqttConfig c;
+    c.host = s.mqtt_host;
+    c.port = s.mqtt_port;
+    c.tls = s.mqtt_tls;
+    c.topic = s.mqtt_topic;
+    c.username = s.mqtt_username;
+    c.password = s.mqtt_password;
+    c.client_id = "radioswiss-" + aprs::normalize_call(s.callsign);
+    mqtt_->start(c);
+}
+
+void RadioRuntime::publish_mqtt_packets() {
+    if (!mqtt_ || !mqtt_->ready()) {
+        return;
+    }
+    const auto& log = core_.log();
+    for (const auto& rec : log) {
+        if (rec.seq <= mqtt_last_seq_) {
+            continue;  // log is newest first; older entries were already handled
+        }
+        if (rec.origin != igate::Origin::Vhf && rec.origin != igate::Origin::Lora) {
+            continue;
+        }
+        std::string payload = "{\"origin\":\"";
+        payload += igate::origin_tag(rec.origin);
+        payload += "\",\"tnc2\":\"" + json_escape(rec.tnc2);
+        payload += "\",\"src\":\"" + json_escape(rec.packet.source);
+        payload += "\",\"gated\":";
+        payload += rec.gated ? "true" : "false";
+        if (rec.has_rf_level) {
+            char buf[64];
+            std::snprintf(buf, sizeof(buf), ",\"rssi_dbm\":%.1f,\"snr_db\":%.1f", rec.rssi_dbm, rec.snr_db);
+            payload += buf;
+        }
+        payload += "}";
+        mqtt_->publish(payload);
+    }
+    if (!log.empty() && log.front().seq > mqtt_last_seq_) {
+        mqtt_last_seq_ = log.front().seq;
+    }
 }
 
 void RadioRuntime::start_vhf() {
@@ -187,6 +264,7 @@ void RadioRuntime::start() {
             session_saved_station_version_ = core_.station_version();
             if (!log.empty()) {
                 last_logged_seq_ = log.front().seq;
+                mqtt_last_seq_ = log.front().seq;
             }
             std::printf("[radioswiss][I] session: restored %zu records from %s\n", n, session_path_.c_str());
         } else {
@@ -200,6 +278,7 @@ void RadioRuntime::start() {
     std::fflush(stdout);
     start_vhf();
     start_aprsis();
+    start_mqtt();
     start_lora();
     start_gps();
 }
@@ -213,6 +292,7 @@ void RadioRuntime::stop() {
     stop_tool();
     vhf_->stop();
     aprsis_->stop();
+    mqtt_->stop();
     lora_->stop();
     gps_->stop();
     hw_->stop();
@@ -281,6 +361,12 @@ void RadioRuntime::apply_settings(const igate::Settings& next) {
     if (prev.gps_enabled != next.gps_enabled || prev.gps_device != next.gps_device ||
         prev.gps_baud != next.gps_baud) {
         start_gps();
+    }
+    if (prev.mqtt_enabled != next.mqtt_enabled || prev.mqtt_host != next.mqtt_host ||
+        prev.mqtt_port != next.mqtt_port || prev.mqtt_tls != next.mqtt_tls ||
+        prev.mqtt_topic != next.mqtt_topic || prev.mqtt_username != next.mqtt_username ||
+        prev.mqtt_password != next.mqtt_password) {
+        start_mqtt();
     }
 }
 
@@ -421,6 +507,7 @@ void RadioRuntime::poll() {
         last_logged_seq_ = log.front().seq;
         std::fflush(stdout);
     }
+    publish_mqtt_packets();
     // Persist outside the packet path: roughly every 3 s when something changed.
     if (++session_save_ticks_ >= 60) {
         session_save_ticks_ = 0;
@@ -434,6 +521,10 @@ vhf::VhfStatus RadioRuntime::vhf_status() const {
 
 net::IsStatus RadioRuntime::is_status() const {
     return aprsis_->status();
+}
+
+net::MqttStatus RadioRuntime::mqtt_status() const {
+    return mqtt_ ? mqtt_->status() : net::MqttStatus{};
 }
 
 void RadioRuntime::check_adsb_emergency() {

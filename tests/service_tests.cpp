@@ -20,6 +20,7 @@
 #include "ax25.h"
 #include "igate.h"
 #include "net/aprsis_client.h"
+#include "net/mqtt_link.h"
 #include "proc/child_process.h"
 #include "adsb/adsb_source.h"
 #include "adsb/aircraft_lookup.h"
@@ -616,12 +617,125 @@ void test_mesh_over_lora() {
 
 } // namespace
 
+
+// ---------------------------------------------------------------- MQTT
+
+struct FakeMqttServer {
+    int listen_fd{-1};
+    uint16_t port{0};
+    std::thread thread;
+    std::atomic<bool> done{false};
+    std::string connect_packet;
+    std::vector<std::string> topics;
+    std::vector<std::string> payloads;
+
+    void start() {
+        listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+        int one = 1;
+        setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        addr.sin_port = 0;
+        bind(listen_fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
+        socklen_t len = sizeof(addr);
+        getsockname(listen_fd, reinterpret_cast<sockaddr*>(&addr), &len);
+        port = ntohs(addr.sin_port);
+        listen(listen_fd, 1);
+        thread = std::thread([this] { run(); });
+    }
+
+    void run() {
+        int fd = accept(listen_fd, nullptr, nullptr);
+        if (fd < 0) return;
+        std::string buf;
+        char chunk[2048];
+        auto deadline = Clock::now() + std::chrono::seconds(8);
+        bool connack_sent = false;
+        while (Clock::now() < deadline && !done) {
+            pollfd p{fd, POLLIN, 0};
+            if (poll(&p, 1, 500) <= 0) continue;
+            const ssize_t r = recv(fd, chunk, sizeof(chunk), 0);
+            if (r <= 0) break;
+            buf.append(chunk, static_cast<std::size_t>(r));
+            // Parse complete packets out of buf.
+            for (;;) {
+                if (buf.size() < 2) break;
+                std::size_t i = 1, mult = 1, rl = 0;
+                while (i < buf.size()) {
+                    const unsigned char b = static_cast<unsigned char>(buf[i]);
+                    rl += (b & 0x7f) * mult;
+                    mult *= 128;
+                    ++i;
+                    if (!(b & 0x80)) break;
+                }
+                if (i + rl > buf.size()) break;  // incomplete
+                const unsigned char type = static_cast<unsigned char>(buf[0]) >> 4;
+                const std::string body = buf.substr(i, rl);
+                buf.erase(0, i + rl);
+                if (type == 1) {  // CONNECT
+                    connect_packet = body;
+                    const char connack[] = {'\x20', '\x02', '\x00', '\x00'};
+                    send(fd, connack, sizeof(connack), MSG_NOSIGNAL);
+                    connack_sent = true;
+                } else if (type == 3) {  // PUBLISH
+                    const std::size_t tlen = (static_cast<unsigned char>(body[0]) << 8) | static_cast<unsigned char>(body[1]);
+                    topics.push_back(body.substr(2, tlen));
+                    payloads.push_back(body.substr(2 + tlen));
+                } else if (type == 12) {  // PINGREQ
+                    const char pingresp[] = {'\xD0', '\x00'};
+                    send(fd, pingresp, sizeof(pingresp), MSG_NOSIGNAL);
+                }
+            }
+            (void)connack_sent;
+        }
+        close(fd);
+    }
+
+    void stop() {
+        done = true;
+        if (thread.joinable()) thread.join();
+        if (listen_fd >= 0) close(listen_fd);
+        listen_fd = -1;
+    }
+};
+
+void test_mqtt_publisher() {
+    FakeMqttServer server;
+    server.start();
+    platform::net::MqttLink link;
+    platform::net::MqttConfig cfg;
+    cfg.host = "127.0.0.1";
+    cfg.port = server.port;
+    cfg.tls = false;
+    cfg.topic = "radioswiss/packets";
+    cfg.username = "is0ltd";
+    cfg.password = "secret";
+    cfg.client_id = "radioswiss-test";
+    link.start(cfg);
+    CHECK(wait_for([&] { return link.ready(); }, 5000));
+    CHECK(link.publish("{\"origin\":\"VHF\",\"tnc2\":\"IS0ABC-9>APDR16,qAO,IS0XYZ-10:=x\"}"));
+    CHECK(wait_for([&] { return server.payloads.size() == 1; }, 3000));
+    CHECK(server.topics.size() == 1 && server.topics[0] == "radioswiss/packets");
+    CHECK(server.payloads.size() == 1 && server.payloads[0].find("IS0ABC-9") != std::string::npos);
+    // CONNECT carried the credentials and the client id.
+    CHECK(server.connect_packet.find("radioswiss-test") != std::string::npos);
+    CHECK(server.connect_packet.find("is0ltd") != std::string::npos);
+    CHECK(server.connect_packet.find("secret") != std::string::npos);
+    CHECK(link.status().published == 1);
+    link.stop();
+    CHECK(!link.ready());
+    CHECK(!link.publish("x"));
+    server.stop();
+}
+
 int main() {
     const std::string dir = make_temp_dir();
     test_classifiers();
     test_direwolf_pipeline(dir);
     test_rtl_fm_missing_device(dir);
     test_aprsis_client();
+    test_mqtt_publisher();
     test_lora_service();
     test_rtl_power_scanner(dir);
     test_subghz_scanner();

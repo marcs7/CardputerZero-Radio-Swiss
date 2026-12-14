@@ -45,6 +45,9 @@ enum Item : std::size_t {
     kLoraBeacon,
     kDigipeater,
     kBridge,
+    kMqtt,
+    kMqttBroker,
+    kMqttTopic,
     kTheme,
     kBeaconNow,
     kItemCount,
@@ -55,6 +58,7 @@ constexpr const char* kNames[kItemCount] = {
     "SmartBeacon",  "Symbol",     "Comment",    "APRS-IS",     "Server",      "NET filter",
     "NET beacon",   "VHF receiver", "VHF freq", "RTL gain",    "RTL ppm",     "LoRa",
     "LoRa channel", "LoRa TX power", "LoRa > NET", "LoRa beacon", "LoRa digi", "VHF > LoRa",
+    "MQTT output",  "MQTT broker",   "MQTT topic",
     "Theme",        "Beacon now",
 };
 
@@ -62,6 +66,7 @@ bool is_text(std::size_t item) {
     switch (item) {
         case kCallsign: case kPasscode: case kLatitude: case kLongitude: case kComment:
         case kServer: case kFilter: case kVhfFreq: case kPpm:
+        case kMqttBroker: case kMqttTopic:
             return true;
         default:
             return false;
@@ -78,6 +83,8 @@ std::size_t max_len(std::size_t item) {
         case kFilter: return 48;
         case kVhfFreq: return 10;
         case kPpm: return 4;
+        case kMqttBroker: return 48;
+        case kMqttTopic: return 64;
         default: return 32;
     }
 }
@@ -223,6 +230,10 @@ std::string SettingsScreen::value_text(std::size_t item) const {
         case kLoraGate: return yes_no(s.lora_gate);
         case kLoraBeacon: return minutes_text(s.lora_beacon_minutes);
         case kBridge: return yes_no(s.lora_bridge);
+        case kMqtt: return yes_no(s.mqtt_enabled);
+        case kMqttBroker:
+            return (s.mqtt_port == 1883 && !s.mqtt_tls ? s.mqtt_host : s.mqtt_host + ":" + std::to_string(s.mqtt_port)) + (s.mqtt_tls ? " TLS" : "");
+        case kMqttTopic: return s.mqtt_topic;
         case kTheme: return vm.is_dark_mode() ? "dark" : "light";
         case kBeaconNow: return "ENTER";
         default: return "";
@@ -255,6 +266,9 @@ const char* SettingsScreen::hint_text(std::size_t item) const {
         case kLoraGate: return "Gate LoRa-APRS packets to APRS-IS";
         case kLoraBeacon: return "Transmit our position on LoRa (licence needed)";
         case kBridge: return "Re-transmit VHF packets on LoRa, max 1 every 30 s";
+        case kMqtt: return "Publish received RF packets as JSON to an MQTT broker (QoS 0)";
+        case kMqttBroker: return "Broker host[:port]; TLS is set in the config file ([mqtt] tls=yes)";
+        case kMqttTopic: return "MQTT topic for packet JSON, e.g. radioswiss/packets";
         case kTheme: return "Light / dark theme (also T)";
         case kBeaconNow: return "Send the position beacon now (NET and LoRa if enabled)";
         default: return "";
@@ -336,6 +350,7 @@ void SettingsScreen::change(int delta) {
         case kLoraGate: s.lora_gate = !s.lora_gate; break;
         case kLoraBeacon: s.lora_beacon_minutes = cycle(kBeaconMinutes, s.lora_beacon_minutes, delta); break;
         case kBridge: s.lora_bridge = !s.lora_bridge; break;
+        case kMqtt: s.mqtt_enabled = !s.mqtt_enabled; break;
         case kTheme: vm.toggle_dark_mode(); refresh(); return;
         default: return;
     }
@@ -369,6 +384,8 @@ void SettingsScreen::open_editor(std::size_t item) {
         case kLongitude: buffer_ = s.position_set ? igate::format_coordinate(s.longitude, false) : ""; break;
         case kComment: buffer_ = s.comment; break;
         case kServer: buffer_ = s.port == 14580 ? s.server : s.server + ":" + std::to_string(s.port); break;
+        case kMqttBroker: buffer_ = s.mqtt_port == 1883 ? s.mqtt_host : s.mqtt_host + ":" + std::to_string(s.mqtt_port); break;
+        case kMqttTopic: buffer_ = s.mqtt_topic; break;
         case kFilter: buffer_ = s.filter; break;
         case kVhfFreq: buffer_ = ui::mhz(s.vhf_freq_hz); break;
         case kPpm: buffer_ = std::to_string(s.rtl_ppm); break;
@@ -484,6 +501,35 @@ bool SettingsScreen::commit_editor() {
             break;
         }
         case kFilter: s.filter = v; break;
+        case kMqttBroker: {
+            if (v.empty() || v.find(' ') != std::string::npos) {
+                editor_error_ = "Broker: host name, optional :port";
+                return false;
+            }
+            const auto colon = v.rfind(':');
+            uint16_t port = s.mqtt_tls ? 8883 : 1883;
+            std::string host = v;
+            if (colon != std::string::npos) {
+                const long p = std::strtol(v.c_str() + colon + 1, nullptr, 10);
+                if (p <= 0 || p > 65535) {
+                    editor_error_ = "Invalid port";
+                    return false;
+                }
+                port = static_cast<uint16_t>(p);
+                host = v.substr(0, colon);
+            }
+            s.mqtt_host = host;
+            s.mqtt_port = port;
+            break;
+        }
+        case kMqttTopic: {
+            if (v.empty() || v.find(' ') != std::string::npos) {
+                editor_error_ = "Topic: no spaces, e.g. radioswiss/packets";
+                return false;
+            }
+            s.mqtt_topic = v;
+            break;
+        }
         case kVhfFreq: {
             char* end = nullptr;
             const double mhz = std::strtod(v.c_str(), &end);

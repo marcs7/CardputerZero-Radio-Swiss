@@ -462,11 +462,15 @@ target_compile_definitions(${PROJECT_NAME}_platform
         APP_DRM_CONNECTOR_ID=${APP_DRM_CONNECTOR_ID}
 )
 
+find_package(OpenSSL REQUIRED)
+
 target_link_libraries(${PROJECT_NAME}_platform
     PUBLIC
         lvgl
         ${PROJECT_NAME}_igate
         Threads::Threads
+        OpenSSL::SSL
+        OpenSSL::Crypto
 )
 
 # ====================================================
@@ -710,6 +714,7 @@ if(RADIOSWISS_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/platform/proc/child_process.cpp
         src/platform/vhf/direwolf_receiver.cpp
         src/platform/net/aprsis_client.cpp
+        src/platform/net/mqtt_link.cpp
         src/platform/radio/lora_service.cpp
         src/platform/sim/sim_sources.cpp
         src/platform/sim/sim_tools.cpp
@@ -720,7 +725,7 @@ if(RADIOSWISS_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     )
     target_include_directories(radio_swiss_service_tests PRIVATE src/platform)
     target_compile_definitions(radio_swiss_service_tests PRIVATE USE_DESKTOP=1)
-    target_link_libraries(radio_swiss_service_tests PRIVATE ${PROJECT_NAME}_igate Threads::Threads)
+    target_link_libraries(radio_swiss_service_tests PRIVATE ${PROJECT_NAME}_igate Threads::Threads OpenSSL::SSL OpenSSL::Crypto)
     add_test(NAME services COMMAND radio_swiss_service_tests)
 
     # Config file: shipped defaults parse cleanly, saving keeps comments.

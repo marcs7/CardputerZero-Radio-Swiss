@@ -63,6 +63,9 @@ void test_shipped_config() {
     CHECK(s.lora.coding_rate == 5);
     CHECK(!s.lora_digipeater);
     CHECK(s.lora_beacon_minutes == 0);  // never transmit out of the box
+    CHECK(!s.mqtt_enabled);
+    CHECK(s.mqtt_topic == "radioswiss/packets");
+    CHECK(!s.mqtt_tls);
     CHECK(s.position_source == igate::PositionSource::Fixed);
     CHECK(s.gps_device == "/dev/serial0");
     CHECK(c.runtime.cap_mode == ::hw::CapType::Unknown);  // auto detection
@@ -104,6 +107,9 @@ void test_save_keeps_comments(const std::string& dir) {
     c.runtime.settings.comment = "new # comment";
     c.runtime.settings.lora_digipeater = true;
     c.runtime.settings.position_source = igate::PositionSource::Gps;
+    c.runtime.settings.mqtt_enabled = true;
+    c.runtime.settings.mqtt_host = "broker.example.net";
+    c.runtime.settings.mqtt_topic = "radioswiss/test";
     CHECK(app::save_application_config(path, c, error));
     CHECK(error.empty());
     const auto text = read_all(path);
@@ -128,6 +134,10 @@ void test_save_keeps_comments(const std::string& dir) {
     CHECK(back.runtime.settings.comment == "new # comment");
     CHECK(back.runtime.settings.lora_digipeater);
     CHECK(back.runtime.settings.position_source == igate::PositionSource::Gps);
+    CHECK(back.runtime.settings.mqtt_enabled);
+    CHECK(back.runtime.settings.mqtt_host == "broker.example.net");
+    CHECK(back.runtime.settings.mqtt_topic == "radioswiss/test");
+    CHECK(contains(text, "[mqtt]\nenabled=yes\nhost=broker.example.net\nport=1883\ntls=no\ntopic=radioswiss/test"));
 
     // Saving again is stable.
     CHECK(app::save_application_config(path, back, error));

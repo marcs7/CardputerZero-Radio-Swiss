@@ -25,6 +25,7 @@
 #include "hw/hardware_monitor.h"
 #include "igate_core.h"
 #include "net/aprsis_link.h"
+#include "net/mqtt_link.h"
 #include "radio/cc1101.h"
 #include "radio/lora_service.h"
 #include "radio/sx1262.h"
@@ -85,6 +86,7 @@ public:
 
     vhf::VhfStatus vhf_status() const;
     net::IsStatus is_status() const;
+    net::MqttStatus mqtt_status() const;
     radio::LoraStatus lora_status() const;
     gps::GpsStatus gps_status() const { return gps_status_; }  // refreshed by poll()
     hw::HardwareStatus hw_status() const;
@@ -131,6 +133,8 @@ public:
 private:
     void start_vhf();
     void start_aprsis();
+    void start_mqtt();
+    void publish_mqtt_packets();
     void start_lora();
     void start_gps();
     void save_session_if_changed();
@@ -147,6 +151,8 @@ private:
     std::string subghz_backend_;
     std::unique_ptr<vhf::VhfSource> vhf_;
     std::unique_ptr<net::AprsIsLink> aprsis_;
+    std::unique_ptr<net::MqttLink> mqtt_;
+    uint64_t mqtt_last_seq_{0};
     std::unique_ptr<radio::LoraService> lora_;
     std::unique_ptr<gps::GpsSource> gps_;
     std::unique_ptr<hw::HardwareMonitor> hw_;

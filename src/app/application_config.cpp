@@ -131,6 +131,16 @@ bool apply_key(ApplicationConfig& c, const std::string& section, const std::stri
         if (key == "backend") { c.runtime.aprsis_backend = lowercase(value); return true; }
         return true;
     }
+    if (section == "mqtt") {
+        if (key == "enabled") return parse_bool(value, s.mqtt_enabled);
+        if (key == "host") { if (value.empty() || value.find(' ') != std::string::npos) return false; s.mqtt_host = value; return true; }
+        if (key == "port") return parse_uint(value, s.mqtt_port, 1, 65535);
+        if (key == "tls") return parse_bool(value, s.mqtt_tls);
+        if (key == "topic") { if (value.empty() || value.find(' ') != std::string::npos) return false; s.mqtt_topic = value; return true; }
+        if (key == "username") { s.mqtt_username = value; return true; }
+        if (key == "password") { s.mqtt_password = value; return true; }
+        return true;
+    }
     if (section == "vhf") {
         if (key == "enabled") return parse_bool(value, s.vhf_enabled);
         if (key == "frequency_hz") return parse_uint(value, s.vhf_freq_hz, 24000000, 1766000000);
@@ -368,6 +378,14 @@ bool save_application_config(const std::string& path, const ApplicationConfig& c
           {"filter", s.filter},
           {"beacon_minutes", std::to_string(s.is_beacon_minutes)},
           {"backend", rt.aprsis_backend}}},
+        {"mqtt",
+         {{"enabled", s.mqtt_enabled ? "yes" : "no"},
+          {"host", s.mqtt_host},
+          {"port", std::to_string(s.mqtt_port)},
+          {"tls", s.mqtt_tls ? "yes" : "no"},
+          {"topic", s.mqtt_topic},
+          {"username", s.mqtt_username},
+          {"password", s.mqtt_password}}},
         {"vhf",
          {{"enabled", s.vhf_enabled ? "yes" : "no"},
           {"frequency_hz", format_mhz(s.vhf_freq_hz)},

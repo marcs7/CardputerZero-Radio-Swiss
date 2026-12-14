@@ -60,6 +60,16 @@ struct Settings {
     std::string filter{"m/25"};      // server-side filter for the nearby-stations view
     uint32_t is_beacon_minutes{30};  // 0 = off
 
+    // [mqtt] optional packet output (off by default). Publishes the TNC2 line of
+    // every received RF packet (VHF/LoRa) as JSON to `mqtt_topic`, QoS 0.
+    bool mqtt_enabled{false};
+    std::string mqtt_host{"localhost"};
+    uint16_t mqtt_port{1883};
+    bool mqtt_tls{false};          // TLS on the broker port (typically 8883)
+    std::string mqtt_topic{"radioswiss/packets"};
+    std::string mqtt_username;     // empty = anonymous
+    std::string mqtt_password;     // stored in the user config, never on screen
+
     // [vhf]
     bool vhf_enabled{true};
     uint32_t vhf_freq_hz{144800000};

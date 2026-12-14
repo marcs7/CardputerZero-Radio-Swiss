@@ -197,6 +197,8 @@ switch line (`SW1`) is not routed to a known GPIO, so the band filter selection 
 sections in place and keeps your comments; `[radio]` (SX1262 wiring), `[cap]` (cap type, CC1101
 wiring), `[tools]`, `[adsb]` (1090 MHz gain, online lookup on/off) and `[mesh]` (decoder preset, Meshtastic channel name and base64 PSK) are only read. The file is documented inline.
 
+An optional **MQTT output** (`[mqtt]`, off by default) publishes the TNC2 line of every received RF packet (VHF and LoRa) as JSON (`origin`, `tnc2`, `src`, `gated`, `rssi_dbm`/`snr_db` for LoRa) to a topic, QoS 0, plain TCP or TLS (`tls=yes`, port 8883). It is publish-only and never affects gating or TX. The broker host, port and topic can be set from the Settings page; username/password are stored in the config (clear text) and are only editable by hand.
+
 ## Build
 
 Everything builds inside a podman image `cardputerzero-dev` (Debian trixie with CMake, Ninja, SDL2,
