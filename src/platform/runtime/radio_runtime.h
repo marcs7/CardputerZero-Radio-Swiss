@@ -33,6 +33,7 @@
 
 #include <memory>
 #include <string>
+#include <unordered_set>
 
 namespace platform::runtime {
 
@@ -124,6 +125,8 @@ public:
     const mesh::PacketLog& mesh_packets() const { return mesh_packets_; }
     uint32_t mesh_version() const { return mesh_version_; }
     void clear_mesh();
+    // Returns and clears the pending ADS-B emergency alert (one per aircraft per session).
+    std::string take_emergency_alert();
 
 private:
     void start_vhf();
@@ -132,6 +135,7 @@ private:
     void start_gps();
     void save_session_if_changed();
     void save_session_now();
+    void check_adsb_emergency();
 
     RuntimeConfig config_;
     igate::Core core_;
@@ -165,6 +169,9 @@ private:
     uint64_t session_saved_station_version_{0};
     int session_save_ticks_{0};
     bool session_save_failed_{false};
+    std::unordered_set<uint32_t> emergency_alerted_;
+    std::string pending_emergency_alert_;
+    uint64_t emergency_alert_seen_{0};
 };
 
 std::string resolve_backend(const std::string& requested, const char* device_default);

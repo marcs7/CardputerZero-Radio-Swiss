@@ -149,6 +149,30 @@ bool is_emergency_squawk(int sq) {
     return sq == 7500 || sq == 7600 || sq == 7700;
 }
 
+std::string emergency_alert(const Aircraft& a) {
+    const bool squawk_em = a.has_squawk && is_emergency_squawk(a.squawk);
+    if (!squawk_em && a.emergency <= 0) {
+        return {};
+    }
+    std::string callsign = a.callsign;
+    if (callsign.empty()) {
+        char icao_buf[8];
+        std::snprintf(icao_buf, sizeof(icao_buf), "%06X", a.icao);
+        callsign = icao_buf;
+    }
+    char buf[128];
+    if (squawk_em) {
+        const char* name = a.squawk == 7700 ? "general emergency"
+                         : a.squawk == 7600 ? "communication failure"
+                                              : "hijack";
+        std::snprintf(buf, sizeof(buf), "EMERGENCY %s squawk %d (%s)", callsign.c_str(), a.squawk, name);
+        return buf;
+    }
+    const char* state = emergency_name(a.emergency);
+    std::snprintf(buf, sizeof(buf), "EMERGENCY %s (%s)", callsign.c_str(), state[0] ? state : "unknown");
+    return buf;
+}
+
 Message decode(const Frame& f, std::size_t bits) {
     Message m;
     m.df = static_cast<int>(bits_at(f, 1, 5));

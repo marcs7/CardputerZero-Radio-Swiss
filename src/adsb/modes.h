@@ -160,6 +160,10 @@ struct Aircraft {
     std::vector<TrackPoint> trail;
 };
 
+// User-visible alert for an emergency aircraft (e.g. "EMERGENCY IU5SIM squawk 7700 (general)").
+// Returns "" when the aircraft is not in an emergency state.
+std::string emergency_alert(const Aircraft& a);
+
 class Tracker {
 public:
     // `ref_*`: receiver position for local CPR decoding (optional).

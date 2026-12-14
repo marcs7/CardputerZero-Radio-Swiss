@@ -236,6 +236,9 @@ void BaseViewModel::poll() {
         return;
     }
     runtime_->poll();
+    if (const std::string alert = runtime_->take_emergency_alert(); !alert.empty()) {
+        notify(alert);
+    }
     const auto& core = runtime_->core();
     if (core.log_version() != seen_log_version_) {
         seen_log_version_ = core.log_version();

@@ -403,6 +403,7 @@ void RadioRuntime::poll() {
         core_.set_live_position(p, now);
     }
     core_.tick(now, wall);
+    check_adsb_emergency();
 
     // One console line per new packet (useful over SSH / in the launcher log).
     const auto& log = core_.log();
@@ -433,6 +434,40 @@ vhf::VhfStatus RadioRuntime::vhf_status() const {
 
 net::IsStatus RadioRuntime::is_status() const {
     return aprsis_->status();
+}
+
+void RadioRuntime::check_adsb_emergency() {
+    if (!adsb_) {
+        return;
+    }
+    if (!pending_emergency_alert_.empty()) {
+        return;  // one alert at a time; the rest is raised on later polls
+    }
+    std::vector<::adsb::Aircraft> list;
+    uint64_t seen = emergency_alert_seen_;
+    if (!adsb_->snapshot(list, seen)) {
+        return;
+    }
+    emergency_alert_seen_ = seen;
+    for (const auto& aircraft : list) {
+        const std::string alert = ::adsb::emergency_alert(aircraft);
+        if (alert.empty()) {
+            continue;
+        }
+        if (!emergency_alerted_.insert(aircraft.icao).second) {
+            continue;  // already alerted this aircraft this session
+        }
+        pending_emergency_alert_ = alert;
+        std::printf("[radioswiss][W] %s\n", alert.c_str());
+        std::fflush(stdout);
+        return;
+    }
+}
+
+std::string RadioRuntime::take_emergency_alert() {
+    std::string out;
+    out.swap(pending_emergency_alert_);
+    return out;
 }
 
 radio::LoraStatus RadioRuntime::lora_status() const {

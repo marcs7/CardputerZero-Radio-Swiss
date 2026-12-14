@@ -13,6 +13,7 @@
  * RSSI conversion from the CC1101 datasheet section 17.3.
  */
 
+#include "adsb/modes.h"
 #include "aprs_parse.h"
 #include "ax25.h"
 #include "hw_detect.h"
@@ -498,6 +499,32 @@ void test_hw_detect() {
     std::filesystem::remove_all(root);
 }
 
+void test_emergency_alert() {
+    ::adsb::Aircraft a;
+    // No emergency: empty string
+    CHECK(::adsb::emergency_alert(a).empty());
+    // Squawk-based emergencies
+    a.has_squawk = true;
+    a.squawk = 7700;
+    CHECK_EQ(str(::adsb::emergency_alert(a)), str("EMERGENCY 000000 squawk 7700 (general emergency)"));
+    a.squawk = 7600;
+    CHECK_EQ(str(::adsb::emergency_alert(a)), str("EMERGENCY 000000 squawk 7600 (communication failure)"));
+    a.squawk = 7500;
+    CHECK_EQ(str(::adsb::emergency_alert(a)), str("EMERGENCY 000000 squawk 7500 (hijack)"));
+    // Non-emergency squawk
+    a.squawk = 1200;
+    CHECK(::adsb::emergency_alert(a).empty());
+    // Emergency status TC 28 with callsign
+    a.has_squawk = false;
+    a.emergency = 3;  // minimum fuel
+    a.callsign = "IBE1234";
+    CHECK_EQ(str(::adsb::emergency_alert(a)), str("EMERGENCY IBE1234 (Minimum fuel)"));
+    // Squawk wins when both present
+    a.has_squawk = true;
+    a.squawk = 7700;
+    CHECK_EQ(str(::adsb::emergency_alert(a)), str("EMERGENCY IBE1234 squawk 7700 (general emergency)"));
+}
+
 void test_session_persistence() {
     const auto path = std::filesystem::temp_directory_path() / "radioswiss_session_test.jsonl";
     std::error_code ec;
@@ -545,6 +572,7 @@ void test_session_persistence() {
 
 int main() {
     test_session_persistence();
+    test_emergency_alert();
     test_nmea();
     test_tracker();
     test_digipeater();
