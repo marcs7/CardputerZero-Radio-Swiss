@@ -112,6 +112,10 @@ void LogScreen::refresh_status() {
             std::snprintf(l1, sizeof(l1), "%s MHz  RX %u  bad %u  audio %.0f dBFS", ui::mhz(s.vhf_freq_hz).c_str(),
                           st.vhf_rx, st.vhf_bad, v.audio_dbfs);
             c1 = colors.success;
+        } else if (v.retry_gave_up) {
+            std::snprintf(l1, sizeof(l1), "%s MHz  %s (gave up: toggle V to retry)", ui::mhz(s.vhf_freq_hz).c_str(),
+                          v.error.empty() ? platform::vhf::vhf_state_name(v.state) : v.error.c_str());
+            c1 = colors.error;
         } else {
             std::snprintf(l1, sizeof(l1), "%s MHz  %s", ui::mhz(s.vhf_freq_hz).c_str(),
                           v.error.empty() ? platform::vhf::vhf_state_name(v.state) : v.error.c_str());

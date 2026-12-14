@@ -119,6 +119,9 @@ void MenuScreen::refresh() {
                 std::snprintf(buf, sizeof(buf), "RX %u", st.vhf_rx);
                 state[0] = buf;
                 tone[0] = Tone::Ok;
+            } else if (v.retry_gave_up) {
+                state[0] = "gave up";
+                tone[0] = Tone::Bad;
             } else if (v.state == VhfState::Error) {
                 state[0] = hw.rtlsdr_present || hw.simulated ? "error" : "no SDR";
                 tone[0] = Tone::Bad;

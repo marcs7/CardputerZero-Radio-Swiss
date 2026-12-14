@@ -175,6 +175,7 @@ void test_rtl_fm_missing_device(const std::string& dir) {
     rx.start(cfg);
     CHECK(wait_for([&] { return rx.status().state == platform::vhf::VhfState::Error; }, 8000));
     CHECK(rx.status().error == "RTL-SDR not found (plug it in)");
+    CHECK(rx.status().retry_gave_up);
     rx.stop();
 
     platform::vhf::VhfConfig missing = cfg;
@@ -182,7 +183,16 @@ void test_rtl_fm_missing_device(const std::string& dir) {
     rx.start(missing);
     CHECK(wait_for([&] { return rx.status().state == platform::vhf::VhfState::Error; }, 3000));
     CHECK(rx.status().error == "rtl_fm missing: apt install rtl-sdr");
+    CHECK(rx.status().retry_gave_up);
     rx.stop();
+
+    // A permanent error must stop the retry loop for good instead of trying
+    // forever: after the first failure the receiver gives up right away.
+    platform::vhf::DirewolfReceiver rx2;
+    rx2.start(cfg);
+    CHECK(wait_for([&] { return rx2.status().retry_gave_up; }, 8000));
+    CHECK(wait_for([&] { return rx2.status().restarts == 0; }, 100));
+    rx2.stop();
 }
 
 void test_classifiers() {

@@ -39,6 +39,7 @@ struct VhfStatus {
     int last_dw_level{-1};   // direwolf "audio level" of the last decoded packet (ideal ~50)
     uint32_t frames{0};
     uint32_t restarts{0};
+    bool retry_gave_up{false};  // permanent error: stopped retrying (needs start() again)
 };
 
 class VhfSource {
@@ -46,6 +47,7 @@ public:
     virtual ~VhfSource() = default;
     virtual void start(const VhfConfig& config) = 0;  // asynchronous, retries on failure
     virtual void stop() = 0;
+    virtual void clear_retry_state() {}  // forget the retry backoff/give-up (restart attempt)
     virtual bool poll(std::vector<uint8_t>& frame) = 0;  // thread-safe, non-blocking
     virtual VhfStatus status() const = 0;
 };

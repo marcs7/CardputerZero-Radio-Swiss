@@ -107,6 +107,7 @@ bool RadioRuntime::gps_available() const {
 
 void RadioRuntime::start_vhf() {
     vhf_->stop();
+    vhf_->clear_retry_state();  // a manual/settings restart always retries again
     if (!config_.settings.vhf_enabled || tool_ == Tool::RtlScanner) {
         return;
     }

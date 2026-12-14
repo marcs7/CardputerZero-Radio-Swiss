@@ -31,6 +31,8 @@ namespace {
 using Clock = std::chrono::steady_clock;
 
 constexpr int kRetryDelayMs = 5000;
+constexpr int kMaxRetryDelayMs = 120000;
+constexpr int kMaxConsecutiveRetries = 8;  // 5s, 10s ... 640s then give up
 constexpr int kNoAudioTimeoutMs = 6000;
 constexpr std::size_t kMaxQueued = 64;
 
@@ -150,6 +152,11 @@ void DirewolfReceiver::stop() {
     status_.state = VhfState::Off;
 }
 
+void DirewolfReceiver::clear_retry_state() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    status_.retry_gave_up = false;
+}
+
 bool DirewolfReceiver::poll(std::vector<uint8_t>& frame) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (frames_.empty()) {
@@ -186,8 +193,28 @@ bool DirewolfReceiver::wait_or_stop(int ms) {
 
 void DirewolfReceiver::run() {
     std::signal(SIGPIPE, SIG_IGN);
+    // Errors that kill the retry loop for good: the SDR is gone or the setup is
+    // broken, retrying every few minutes forever would only waste battery.
+    int failures = 0;
+    int delay_ms = kRetryDelayMs;
     while (!stop_) {
         if (!run_once()) {
+            break;
+        }
+        const bool permanent = status_.state == VhfState::Error &&
+                               !status_.error.empty() &&
+                               (status_.error.find("missing") != std::string::npos ||
+                                status_.error.find("no permission") != std::string::npos ||
+                                status_.error.find("not found") != std::string::npos);
+        if (permanent) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            status_.retry_gave_up = true;
+            break;
+        }
+        ++failures;
+        if (failures >= kMaxConsecutiveRetries) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            status_.retry_gave_up = true;
             break;
         }
         {
@@ -195,10 +222,12 @@ void DirewolfReceiver::run() {
             ++status_.restarts;
             status_.audio_dbfs = -99.0f;
         }
-        if (!wait_or_stop(kRetryDelayMs)) {
+        if (!wait_or_stop(delay_ms)) {
             break;
         }
+        delay_ms = std::min(delay_ms * 2, kMaxRetryDelayMs);
     }
+    // A session that produced audio resets the failure count on the next start().
 }
 
 bool DirewolfReceiver::run_once() {

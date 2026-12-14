@@ -23,6 +23,7 @@ public:
 
     void start(const VhfConfig& config) override;
     void stop() override;
+    void clear_retry_state() override;
     bool poll(std::vector<uint8_t>& frame) override;
     VhfStatus status() const override;
 
