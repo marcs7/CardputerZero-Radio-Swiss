@@ -1,23 +1,23 @@
 # RadioSwiss — Changelog
 
-Le modifiche sono raggruppate per release. **[Unreleased]** raccoglie il lavoro in `develop`: non implica che sia già disponibile nello store o in un pacchetto stabile. Prima della pubblicazione, aggiornare la versione in `CMakeLists.txt` e `app-builder.json` e spostare le note nella sezione della release.
+Changes are grouped by release. **[Unreleased]** collects work on `develop`; it does not imply availability on the store or in a stable package. Before publishing, bump the version in `CMakeLists.txt` and `app-builder.json` and move the notes into the release section.
 
 ## [0.2.0] — 2026-12-14
 
-### Nuove feature
+### New features
 
-- **Uscita MQTT opzionale**: RadioSwiss può inoltrare a un broker MQTT i pacchetti APRS ricevuti via radio su VHF o LoRa. Ogni messaggio contiene il TNC2 e metadati JSON (`origin`, `src`, `gated`; LoRa aggiunge `rssi_dbm` e `snr_db`). I pacchetti ricevuti da APRS-IS e i pacchetti locali non vengono inoltrati. QoS 0, publish-only: il broker non può inviare comandi all'app.
-- **Avvisi ADS-B di emergenza**: mostra una notifica per aeromobile quando viene rilevato un codice squawk 7500 (interferenza illecita), 7600 (avaria radio) o 7700 (emergenza generale), oppure uno stato di emergenza Mode S TC28. La stessa emergenza non genera notifiche ripetute durante la sessione.
+- **Optional MQTT output**: RadioSwiss can forward APRS packets received over the air on VHF or LoRa to an MQTT broker. Each message contains the TNC2 line and JSON metadata (`origin`, `src`, `gated`; LoRa adds `rssi_dbm` and `snr_db`). Packets received from APRS-IS and local packets are not forwarded. QoS 0, publish-only: the broker cannot send commands to the app.
+- **ADS-B emergency alerts**: shows a notification per aircraft when a squawk code 7500 (unlawful interference), 7600 (radio failure) or 7700 (general emergency), or a Mode S TC28 emergency state, is detected. The same emergency does not generate repeated notifications during a session.
 
-### Robustezza e prestazioni
+### Robustness and performance
 
-- **Watchdog del ricevitore VHF**: se `rtl_fm` o `direwolf` si interrompe, RadioSwiss prova a riavviarli con attese crescenti e limitate. Dopo il numero massimo di tentativi mostra lo stato di errore invece di riprovare senza fine.
-- **Persistenza della sessione**: il log dei pacchetti e l'elenco delle stazioni ascoltate vengono salvati in JSONL in `session.jsonl` nella directory di lavoro dell'app e ripristinati al successivo avvio. Le righe corrotte vengono ignorate; il file aggiornato viene scritto in modo atomico.
-- **Riduzione dell'uso CPU a riposo**: il loop UI attende il prossimo timer LVGL invece di usare un'attesa attiva; il menu evita ridisegni non necessari.
+- **VHF receiver watchdog**: if `rtl_fm` or `direwolf` dies, RadioSwiss tries to restart them with bounded, increasing backoff. After the maximum number of attempts it shows an error status instead of retrying forever.
+- **Session persistence**: the packet log and the heard stations list are saved as JSONL in `session.jsonl` in the app's work directory and restored on the next start. Corrupted lines are ignored; the file is rewritten atomically.
+- **Lower idle CPU usage**: the UI loop waits for the next LVGL timer instead of busy-waiting; the menu avoids unnecessary redraws.
 
-### Configurazione MQTT
+### MQTT configuration
 
-L'uscita MQTT è **disattivata per default** e non cambia le regole APRS-IS, il gating o le funzioni TX. Per abilitarla, configurare `/etc/radio-swiss.conf` (oppure la copia utente `~/.config/radio-swiss/radio-swiss.conf`):
+The MQTT output is **disabled by default** and does not change the APRS-IS rules, gating or any TX function. To enable it, configure `/etc/radio-swiss.conf` (or the per-user copy `~/.config/radio-swiss/radio-swiss.conf`):
 
 ```ini
 [mqtt]
@@ -30,17 +30,17 @@ username=
 password=
 ```
 
-La pagina Settings permette di attivare/disattivare l'uscita e cambiare broker (`host` o `host:porta`) e topic. TLS e credenziali si impostano nel file di configurazione; la password è memorizzata in chiaro, quindi proteggere l'accesso al file. Per TLS usare `tls=yes` e la porta TLS del broker, tipicamente `8883`.
+The Settings page lets you enable/disable the output and change the broker (`host` or `host:port`) and topic. TLS and credentials are set in the config file; the password is stored in clear text, so protect access to the file. For TLS use `tls=yes` and the broker's TLS port, typically `8883`.
 
-Il client usa MQTT 3.1.1, QoS 0, senza retain; mantiene la connessione e ritenta con backoff se il broker non è disponibile. La pubblicazione è best effort: QoS 0 non garantisce la consegna. APRS.fi non è supportato come destinazione di upload: il servizio offre API di consultazione, non un endpoint pubblico per inviare pacchetti.
+The client uses MQTT 3.1.1, QoS 0, without retain; it keeps the connection alive and retries with backoff if the broker is unavailable. Publishing is best effort: QoS 0 does not guarantee delivery. APRS.fi is not supported as an upload destination: the service offers query APIs, not a public endpoint for submitting packets.
 
 ## [Unreleased]
 
 ## [0.1.1]
 
-- Mappa polare dell'aeromobile selezionato in ADS-B: traccia, vettore di direzione, altri aeromobili, aeroporti di rotta e posizione locale. Navigazione e zoom da tastiera; dettagli e ritorno alla lista.
-- Migliorata la visualizzazione dell'orologio nella barra di stato.
+- Polar map of the selected ADS-B aircraft: track, heading vector, other aircraft, route airports and local position. Keyboard navigation and zoom; details and back to the list.
+- Improved status bar clock rendering.
 
 ## [0.1.0]
 
-- Prima release pubblica di RadioSwiss per CardputerZero. Vedi README e note della release GitHub per funzioni e istruzioni d'uso.
+- First public release of RadioSwiss for CardputerZero. See the README and the GitHub release notes for features and usage instructions.
