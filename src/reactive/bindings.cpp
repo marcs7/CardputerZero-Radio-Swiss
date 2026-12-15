@@ -39,14 +39,10 @@ void set_common_box_style(lv_obj_t* obj) {
     lv_obj_set_style_shadow_width(obj, 0, 0);
 }
 
-void theme_observer(lv_observer_t* observer, lv_subject_t* subject) {
-    auto* obj = lv_observer_get_target_obj(observer);
+void apply_theme_role(lv_obj_t* obj, ThemeRole role, const view::ThemePalette& colors) {
     if (!obj) {
         return;
     }
-
-    const auto role = static_cast<ThemeRole>(reinterpret_cast<uintptr_t>(lv_observer_get_user_data(observer)));
-    const auto colors = view::palette(lv_subject_get_int(subject) != 0);
 
     switch (role) {
         case ThemeRole::Screen:
@@ -87,11 +83,23 @@ void theme_observer(lv_observer_t* observer, lv_subject_t* subject) {
 
 } // namespace
 
+void theme_observer(lv_observer_t* observer, lv_subject_t* subject) {
+    auto* obj = lv_observer_get_target_obj(observer);
+    if (!obj || !subject) {
+        return;
+    }
+
+    const auto role = static_cast<ThemeRole>(reinterpret_cast<uintptr_t>(lv_observer_get_user_data(observer)));
+    apply_theme_role(obj, role, view::palette(lv_subject_get_int(subject) != 0));
+}
+
 void bind_theme(lv_obj_t* obj, lv_subject_t* dark_mode_subject, ThemeRole role) {
     if (!obj || !dark_mode_subject) {
         return;
     }
 
+    const auto colors = view::palette(lv_subject_get_int(dark_mode_subject) != 0);
+    apply_theme_role(obj, role, colors);
     lv_subject_add_observer_obj(dark_mode_subject,
                                 theme_observer,
                                 obj,

@@ -54,6 +54,7 @@ lv_color_t tone_color(Tone t, const view::ThemePalette& c) {
 
 MenuScreen::MenuScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets)
     : BaseScreen(view_model, assets) {
+    tile_selected_.fill(-1);
     init();
 }
 
@@ -75,6 +76,10 @@ void MenuScreen::build_content(lv_obj_t* content) {
         tiles_[i] = tile;
 
         auto* icon = lv_label_create(tile);
+        lv_obj_set_style_bg_opa(icon, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_width(icon, 0, 0);
+        lv_obj_set_style_outline_width(icon, 0, 0);
+        lv_obj_set_style_pad_all(icon, 0, 0);
         lv_obj_set_style_text_font(icon, icon_font ? icon_font : &lv_font_montserrat_20, 0);
         lv_label_set_text(icon, icon_font ? kTileDefs[i].icon : LV_SYMBOL_SETTINGS);
         lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 4);
