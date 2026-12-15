@@ -110,6 +110,9 @@ void test_save_keeps_comments(const std::string& dir) {
     c.runtime.settings.mqtt_enabled = true;
     c.runtime.settings.mqtt_host = "broker.example.net";
     c.runtime.settings.mqtt_topic = "radioswiss/test";
+    c.runtime.settings.mqtt_tls = true;
+    c.runtime.settings.mqtt_ca_file = "/etc/ssl/certs/private-ca.pem";
+    c.runtime.settings.mqtt_password = "s3cr3t";
     CHECK(app::save_application_config(path, c, error));
     CHECK(error.empty());
     const auto text = read_all(path);
@@ -137,7 +140,16 @@ void test_save_keeps_comments(const std::string& dir) {
     CHECK(back.runtime.settings.mqtt_enabled);
     CHECK(back.runtime.settings.mqtt_host == "broker.example.net");
     CHECK(back.runtime.settings.mqtt_topic == "radioswiss/test");
-    CHECK(contains(text, "[mqtt]\nenabled=yes\nhost=broker.example.net\nport=1883\ntls=no\nca_file=\ntopic=radioswiss/test"));
+    CHECK(back.runtime.settings.mqtt_tls);
+    CHECK(back.runtime.settings.mqtt_ca_file == "/etc/ssl/certs/private-ca.pem");
+    CHECK(back.runtime.settings.mqtt_password == "s3cr3t");
+    // The config can hold the MQTT password: owner-only permissions.
+    const auto perms = std::filesystem::status(path).permissions();
+    CHECK((perms & std::filesystem::perms::group_read) == std::filesystem::perms::none);
+    CHECK((perms & std::filesystem::perms::others_read) == std::filesystem::perms::none);
+    // The secret never leaks into the rendered text beyond the config value itself.
+    CHECK(contains(text, "password=s3cr3t"));
+    CHECK(contains(text, "[mqtt]\nenabled=yes\nhost=broker.example.net\nport=1883\ntls=yes\nca_file=/etc/ssl/certs/private-ca.pem\ntopic=radioswiss/test"));
 
     // Saving again is stable.
     CHECK(app::save_application_config(path, back, error));

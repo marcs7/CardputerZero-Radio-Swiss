@@ -48,6 +48,9 @@ enum Item : std::size_t {
     kMqtt,
     kMqttBroker,
     kMqttTopic,
+    kMqttTls,
+    kMqttUser,
+    kMqttPass,
     kTheme,
     kBeaconNow,
     kItemCount,
@@ -59,6 +62,7 @@ constexpr const char* kNames[kItemCount] = {
     "NET beacon",   "VHF receiver", "VHF freq", "RTL gain",    "RTL ppm",     "LoRa",
     "LoRa channel", "LoRa TX power", "LoRa > NET", "LoRa beacon", "LoRa digi", "VHF > LoRa",
     "MQTT output",  "MQTT broker",   "MQTT topic",
+    "MQTT TLS",     "MQTT user",     "MQTT password",
     "Theme",        "Beacon now",
 };
 
@@ -66,7 +70,7 @@ bool is_text(std::size_t item) {
     switch (item) {
         case kCallsign: case kPasscode: case kLatitude: case kLongitude: case kComment:
         case kServer: case kFilter: case kVhfFreq: case kPpm:
-        case kMqttBroker: case kMqttTopic:
+        case kMqttBroker: case kMqttTopic: case kMqttUser: case kMqttPass:
             return true;
         default:
             return false;
@@ -85,6 +89,8 @@ std::size_t max_len(std::size_t item) {
         case kPpm: return 4;
         case kMqttBroker: return 48;
         case kMqttTopic: return 64;
+        case kMqttUser: return 48;
+        case kMqttPass: return 64;
         default: return 32;
     }
 }
@@ -234,6 +240,9 @@ std::string SettingsScreen::value_text(std::size_t item) const {
         case kMqttBroker:
             return (s.mqtt_port == 1883 && !s.mqtt_tls ? s.mqtt_host : s.mqtt_host + ":" + std::to_string(s.mqtt_port)) + (s.mqtt_tls ? " TLS" : "");
         case kMqttTopic: return s.mqtt_topic;
+        case kMqttTls: return yes_no(s.mqtt_tls);
+        case kMqttUser: return s.mqtt_username.empty() ? "(none)" : s.mqtt_username;
+        case kMqttPass: return s.mqtt_password.empty() ? "(none)" : "••••••••";
         case kTheme: return vm.is_dark_mode() ? "dark" : "light";
         case kBeaconNow: return "ENTER";
         default: return "";
@@ -269,6 +278,9 @@ const char* SettingsScreen::hint_text(std::size_t item) const {
         case kMqtt: return "Publish received RF packets as JSON to an MQTT broker (QoS 0)";
         case kMqttBroker: return "Broker host[:port]; TLS is set in the config file ([mqtt] tls=yes)";
         case kMqttTopic: return "MQTT topic for packet JSON, e.g. radioswiss/packets";
+        case kMqttTls: return "Verify the broker certificate (TLS on 8883); ca_file in the config for private CAs";
+        case kMqttUser: return "MQTT username (empty = anonymous)";
+        case kMqttPass: return "MQTT password, stored write-only in the config (never shown again)";
         case kTheme: return "Light / dark theme (also T)";
         case kBeaconNow: return "Send the position beacon now (NET and LoRa if enabled)";
         default: return "";
@@ -351,6 +363,7 @@ void SettingsScreen::change(int delta) {
         case kLoraBeacon: s.lora_beacon_minutes = cycle(kBeaconMinutes, s.lora_beacon_minutes, delta); break;
         case kBridge: s.lora_bridge = !s.lora_bridge; break;
         case kMqtt: s.mqtt_enabled = !s.mqtt_enabled; break;
+        case kMqttTls: s.mqtt_tls = !s.mqtt_tls; break;
         case kTheme: vm.toggle_dark_mode(); refresh(); return;
         default: return;
     }
@@ -386,6 +399,8 @@ void SettingsScreen::open_editor(std::size_t item) {
         case kServer: buffer_ = s.port == 14580 ? s.server : s.server + ":" + std::to_string(s.port); break;
         case kMqttBroker: buffer_ = s.mqtt_port == 1883 ? s.mqtt_host : s.mqtt_host + ":" + std::to_string(s.mqtt_port); break;
         case kMqttTopic: buffer_ = s.mqtt_topic; break;
+        case kMqttUser: buffer_ = s.mqtt_username; break;
+        case kMqttPass: buffer_.clear(); break;  // write-only: never pre-fill the secret
         case kFilter: buffer_ = s.filter; break;
         case kVhfFreq: buffer_ = ui::mhz(s.vhf_freq_hz); break;
         case kPpm: buffer_ = std::to_string(s.rtl_ppm); break;
@@ -415,7 +430,11 @@ void SettingsScreen::refresh_editor() {
     char title[80];
     std::snprintf(title, sizeof(title), "%s  (%zu/%zu)", kNames[item], buffer_.size(), max_len(item));
     lv_label_set_text(editor_title_, title);
-    const std::string shown = buffer_ + "_";
+    std::string shown = buffer_ + "_";
+    if (edit_item_ == static_cast<int>(kMqttPass) && !buffer_.empty()) {
+        shown.assign(buffer_.size(), '\u2022');
+        shown += "_";
+    }
     lv_label_set_text(editor_value_, shown.c_str());
     if (!editor_error_.empty()) {
         lv_label_set_text(editor_hint_, editor_error_.c_str());
@@ -501,6 +520,8 @@ bool SettingsScreen::commit_editor() {
             break;
         }
         case kFilter: s.filter = v; break;
+        case kMqttUser: s.mqtt_username = v; break;
+        case kMqttPass: s.mqtt_password = v; break;  // empty removes the password
         case kMqttBroker: {
             if (v.empty() || v.find(' ') != std::string::npos) {
                 editor_error_ = "Broker: host name, optional :port";
