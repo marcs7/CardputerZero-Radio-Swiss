@@ -2,6 +2,18 @@
 
 Changes are grouped by release. **[Unreleased]** collects work on `develop`; it does not imply availability on the store or in a stable package. Before publishing, bump the version in `CMakeLists.txt` and `app-builder.json` and move the notes into the release section.
 
+## [0.3.1] — 2026-12-15
+
+### Settings
+
+- Split Settings into focused pages: common settings stay in Settings, while APRS/VHF, LoRa-APRS and beacon settings open contextually with `A` from their pages.
+- `Esc` from a contextual settings page returns to the page it was opened from.
+
+### Fixes
+
+- Apply the saved dark/light theme immediately on startup instead of leaving the initial screen on the default theme.
+- Keep menu icons transparent and correctly colored, including their initial state.
+
 ## [0.3.0] — 2026-12-15
 
 ### New features
