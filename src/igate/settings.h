@@ -66,6 +66,7 @@ struct Settings {
     std::string mqtt_host{"localhost"};
     uint16_t mqtt_port{1883};
     bool mqtt_tls{false};          // TLS on the broker port (typically 8883)
+    std::string mqtt_ca_file;      // empty = system CA store; private brokers need this
     std::string mqtt_topic{"radioswiss/packets"};
     std::string mqtt_username;     // empty = anonymous
     std::string mqtt_password;     // stored in the user config, never on screen

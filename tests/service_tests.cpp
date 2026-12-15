@@ -34,6 +34,11 @@
 #include "vhf/direwolf_receiver.h"
 
 #include <arpa/inet.h>
+#include <openssl/err.h>
+#include <openssl/opensslv.h>
+#include <openssl/pem.h>
+#include <openssl/ssl.h>
+#include <openssl/x509v3.h>
 #include <atomic>
 #include <chrono>
 #include <mutex>
@@ -700,6 +705,269 @@ struct FakeMqttServer {
     }
 };
 
+// ---------------------------------------------------------------- MQTT over TLS
+
+// Generates a CA + a server certificate for "localhost" in-memory (RSA 2048,
+// valid 1 day) and writes the CA PEM to a file; the server cert is returned as PEM.
+struct TlsMaterial {
+    std::string ca_pem;
+    std::string server_cert_pem;
+    std::string server_key_pem;
+};
+
+bool make_tls_material(const std::string& prefix, TlsMaterial& out) {
+    EVP_PKEY* ca_key = EVP_PKEY_new();
+    if (!ca_key) return false;
+    EVP_PKEY_CTX* pkctx = EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, nullptr);
+    if (!pkctx || EVP_PKEY_keygen_init(pkctx) <= 0 || EVP_PKEY_CTX_set_rsa_keygen_bits(pkctx, 2048) <= 0 ||
+        EVP_PKEY_keygen(pkctx, &ca_key) <= 0) {
+        EVP_PKEY_CTX_free(pkctx);
+        EVP_PKEY_free(ca_key);
+        return false;
+    }
+    EVP_PKEY_CTX_free(pkctx);
+
+    X509* ca = X509_new();
+    ASN1_INTEGER_set(X509_get_serialNumber(ca), 1);
+    X509_gmtime_adj(X509_get_notBefore(ca), 0);
+    X509_gmtime_adj(X509_get_notAfter(ca), 86400);
+    X509_set_pubkey(ca, ca_key);
+    {
+        X509_NAME* name = X509_get_subject_name(ca);
+        X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, (const unsigned char*)"radioswiss-test-ca", -1, -1, 0);
+        X509_set_issuer_name(ca, name);
+    }
+    X509_sign(ca, ca_key, EVP_sha256());
+
+    EVP_PKEY* srv_key = EVP_PKEY_new();
+    pkctx = EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, nullptr);
+    EVP_PKEY_keygen_init(pkctx);
+    EVP_PKEY_CTX_set_rsa_keygen_bits(pkctx, 2048);
+    EVP_PKEY_keygen(pkctx, &srv_key);
+    EVP_PKEY_CTX_free(pkctx);
+
+    X509* srv = X509_new();
+    ASN1_INTEGER_set(X509_get_serialNumber(srv), 2);
+    X509_gmtime_adj(X509_get_notBefore(srv), 0);
+    X509_gmtime_adj(X509_get_notAfter(srv), 86400);
+    X509_set_pubkey(srv, srv_key);
+    {
+        X509_NAME* name = X509_get_subject_name(srv);
+        X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, (const unsigned char*)"localhost", -1, -1, 0);
+        X509_set_issuer_name(srv, X509_get_subject_name(ca));
+        // Hostname verification (SSL_set1_host) checks SAN dNSName.
+        X509V3_CTX v3ctx;
+        X509V3_set_ctx_nodb(&v3ctx);
+        X509V3_set_ctx(&v3ctx, srv, srv, nullptr, nullptr, 0);
+        const unsigned char ext[] = "subjectAltName=DNS:localhost";
+        X509_EXTENSION* x = X509V3_EXT_nconf(nullptr, &v3ctx, "subjectAltName", "DNS:localhost,IP:127.0.0.1");
+        if (x) X509_add_ext(srv, x, -1);
+    }
+    X509_sign(srv, ca_key, EVP_sha256());
+
+    auto bio_string = [](BIO* bio) {
+        char* data = nullptr;
+        const long len = BIO_get_mem_data(bio, &data);
+        return std::string(data, static_cast<std::size_t>(len));
+    };
+    BIO* bio = BIO_new(BIO_s_mem());
+    PEM_write_bio_X509(bio, ca);
+    out.ca_pem = bio_string(bio);
+    BIO_free(bio);
+    bio = BIO_new(BIO_s_mem());
+    PEM_write_bio_X509(bio, srv);
+    out.server_cert_pem = bio_string(bio);
+    BIO_free(bio);
+    bio = BIO_new(BIO_s_mem());
+    PEM_write_bio_PrivateKey(bio, srv_key, nullptr, nullptr, 0, nullptr, nullptr);
+    out.server_key_pem = bio_string(bio);
+    BIO_free(bio);
+
+    write_file(prefix + "ca.pem", out.ca_pem);
+
+    X509_free(ca);
+    X509_free(srv);
+    EVP_PKEY_free(ca_key);
+    EVP_PKEY_free(srv_key);
+    return true;
+}
+
+struct FakeTlsMqttServer {
+    int listen_fd{-1};
+    uint16_t port{0};
+    SSL_CTX* ctx{nullptr};
+    std::thread thread;
+    std::atomic<bool> done{false};
+    std::atomic<int> accepts{0};
+    std::vector<std::string> payloads;
+
+    bool start(const TlsMaterial& m) {
+        ctx = SSL_CTX_new(TLS_server_method());
+        if (!ctx) return false;
+        // Load the in-memory PEMs through memory BIOs (no temp files).
+        BIO* cbio = BIO_new_mem_buf(m.server_cert_pem.data(), static_cast<int>(m.server_cert_pem.size()));
+        X509* cert = cbio ? PEM_read_bio_X509(cbio, nullptr, nullptr, nullptr) : nullptr;
+        if (cbio) BIO_free(cbio);
+        BIO* kbio = BIO_new_mem_buf(m.server_key_pem.data(), static_cast<int>(m.server_key_pem.size()));
+        EVP_PKEY* key = kbio ? PEM_read_bio_PrivateKey(kbio, nullptr, nullptr, nullptr) : nullptr;
+        if (kbio) BIO_free(kbio);
+        const bool ok = cert && key && SSL_CTX_use_certificate(ctx, cert) == 1 &&
+                        SSL_CTX_use_PrivateKey(ctx, key) == 1;
+        if (cert) X509_free(cert);
+        if (key) EVP_PKEY_free(key);
+        if (!ok) {
+            SSL_CTX_free(ctx);
+            ctx = nullptr;
+            return false;
+        }
+        listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+        int one = 1;
+        setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        addr.sin_port = 0;
+        bind(listen_fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
+        socklen_t len = sizeof(addr);
+        getsockname(listen_fd, reinterpret_cast<sockaddr*>(&addr), &len);
+        port = ntohs(addr.sin_port);
+        listen(listen_fd, 1);
+        thread = std::thread([this] { run(); });
+        return true;
+    }
+
+    void run() {
+        while (!done) {
+            pollfd p{listen_fd, POLLIN, 0};
+            if (poll(&p, 1, 200) <= 0) continue;
+            const int fd = accept(listen_fd, nullptr, nullptr);
+            if (fd < 0) continue;
+            ++accepts;
+            SSL* ssl = SSL_new(ctx);
+            SSL_set_fd(ssl, fd);
+            if (SSL_accept(ssl) != 1) {
+                unsigned long e;
+                while ((e = ERR_get_error()) != 0) {
+                    char b[256]; ERR_error_string_n(e, b, sizeof(b));
+                    std::fprintf(stderr, "FakeTlsMqttServer SSL_accept error: %s\n", b);
+                }
+                SSL_free(ssl);
+                close(fd);
+                continue;
+            }
+            // Read the CONNECT, answer with CONNACK 0, then read until close.
+            std::string buf;
+            char chunk[2048];
+            bool connack_sent = false;
+            auto deadline = Clock::now() + std::chrono::seconds(8);
+            while (Clock::now() < deadline && !done) {
+                pollfd sp{fd, POLLIN, 0};
+                if (poll(&sp, 1, 500) <= 0) continue;
+                const ssize_t r = SSL_read(ssl, chunk, sizeof(chunk));
+                if (r <= 0) break;
+                buf.append(chunk, static_cast<std::size_t>(r));
+                for (;;) {
+                    if (buf.size() < 2) break;
+                    std::size_t i = 1, mult = 1, rl = 0;
+                    while (i < buf.size()) {
+                        const unsigned char b = static_cast<unsigned char>(buf[i]);
+                        rl += (b & 0x7f) * mult;
+                        mult *= 128;
+                        ++i;
+                        if (!(b & 0x80)) break;
+                    }
+                    if (i + rl > buf.size()) break;
+                    const unsigned char type = static_cast<unsigned char>(buf[0]) & 0xf0;
+                    if (type == 0x10 && !connack_sent) {  // CONNECT -> CONNACK accepted
+                        const std::string connack = std::string("\x20\x02", 2) + std::string("\x00\x00", 2);
+                        SSL_write(ssl, connack.data(), static_cast<int>(connack.size()));
+                        connack_sent = true;
+                    } else if (type == 0x30) {  // PUBLISH
+                        const std::string body = buf.substr(i, rl);
+                        const std::size_t tlen = body.size() >= 2
+                            ? static_cast<unsigned char>(body[0]) * 256 + static_cast<unsigned char>(body[1])
+                            : 0;
+                        if (body.size() >= tlen + 2) {
+                            payloads.push_back(body.substr(tlen + 2));
+                        }
+                    }
+                    buf.erase(0, i + rl);
+                }
+            }
+            SSL_shutdown(ssl);
+            SSL_free(ssl);
+            close(fd);
+        }
+    }
+
+    void stop() {
+        done = true;
+        if (thread.joinable()) thread.join();
+        if (listen_fd >= 0) close(listen_fd);
+        if (ctx) SSL_CTX_free(ctx);
+    }
+};
+
+void test_mqtt_tls(const std::string& dir) {
+    TlsMaterial m;
+    if (!make_tls_material(dir + "/", m)) {
+        std::printf("TLS material generation failed: skipping the MQTT TLS test\n");
+        return;
+    }
+    FakeTlsMqttServer server;
+    if (!server.start(m)) {
+        std::printf("TLS server setup failed: skipping the MQTT TLS test\n");
+        return;
+    }
+
+    // Positive: the client trusts the test CA and the hostname matches.
+    {
+        platform::net::MqttLink link;
+        platform::net::MqttConfig cfg;
+        cfg.host = "127.0.0.1";
+        cfg.port = server.port;
+        cfg.tls = true;
+        cfg.ca_file = dir + "/ca.pem";
+        cfg.topic = "radioswiss/packets";
+        cfg.client_id = "radioswiss-tls-test";
+        link.start(cfg);
+        const bool ok = wait_for([&] { return link.ready(); }, 12000);
+        CHECK(ok);
+        if (ok) {
+            CHECK(link.publish("{\"tnc2\":\"IS0TLS-9>APDR16,qAO,IS0XYZ-10:=x\"}"));
+            CHECK(wait_for([&] { return server.payloads.size() == 1; }, 3000));
+            CHECK(server.payloads.size() == 1 &&
+                  server.payloads[0].find("IS0TLS-9") != std::string::npos);
+        }
+        link.stop();
+    }
+
+    // Negative: an untrusted CA must fail the handshake (fail-closed, no publish).
+    {
+        TlsMaterial other;
+        if (!make_tls_material(dir + "/neg-", other)) {
+            std::printf("TLS material generation failed: skipping the MQTT TLS negative test\n");
+        } else {
+            platform::net::MqttLink link;
+            platform::net::MqttConfig cfg;
+            cfg.host = "127.0.0.1";
+            cfg.port = server.port;
+            cfg.tls = true;
+            cfg.ca_file = dir + "/neg-ca.pem";
+            cfg.topic = "radioswiss/packets";
+            cfg.client_id = "radioswiss-tls-neg";
+            link.start(cfg);
+            const bool error = wait_for([&] { return link.status().state == platform::net::MqttState::Error; }, 8000);
+            CHECK(error);
+            CHECK(!link.ready());
+            CHECK(!link.publish("x"));
+            link.stop();
+        }
+    }
+
+    server.stop();
+}
+
 void test_mqtt_publisher() {
     FakeMqttServer server;
     server.start();
@@ -735,6 +1003,7 @@ int main() {
     test_direwolf_pipeline(dir);
     test_rtl_fm_missing_device(dir);
     test_aprsis_client();
+    test_mqtt_tls(dir);
     test_mqtt_publisher();
     test_lora_service();
     test_rtl_power_scanner(dir);

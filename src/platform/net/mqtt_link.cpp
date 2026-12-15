@@ -6,6 +6,7 @@
 
 #include "mqtt_link.h"
 
+#include <openssl/err.h>
 #include <openssl/ssl.h>
 
 #include <algorithm>
@@ -222,6 +223,9 @@ bool MqttLink::connect_socket(int& fd, std::string& error) {
     return true;
 }
 
+// Fail-closed TLS: verify the broker certificate against the system CA store
+// (or ca_file for private brokers). A handshake error aborts the session and
+// surfaces as MqttState::Error; nothing is published without a verified peer.
 bool MqttLink::tls_handshake(int fd, void*& ssl_ctx, void*& ssl, std::string& error) {
     SSL_CTX* ctx = SSL_CTX_new(TLS_client_method());
     if (!ctx) {
@@ -229,6 +233,18 @@ bool MqttLink::tls_handshake(int fd, void*& ssl_ctx, void*& ssl, std::string& er
         return false;
     }
     SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
+    if (!config_.ca_file.empty()) {
+        if (SSL_CTX_load_verify_locations(ctx, config_.ca_file.c_str(), nullptr) != 1) {
+            SSL_CTX_free(ctx);
+            error = "TLS: cannot load CA file " + config_.ca_file;
+            return false;
+        }
+    } else if (SSL_CTX_set_default_verify_paths(ctx) != 1) {
+        SSL_CTX_free(ctx);
+        error = "TLS: no system CA store";
+        return false;
+    }
+    SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, nullptr);
     SSL* s = SSL_new(ctx);
     if (!s) {
         SSL_CTX_free(ctx);
@@ -236,6 +252,7 @@ bool MqttLink::tls_handshake(int fd, void*& ssl_ctx, void*& ssl, std::string& er
         return false;
     }
     SSL_set_tlsext_host_name(s, config_.host.c_str());
+    SSL_set1_host(s, config_.host.c_str());
     SSL_set_fd(s, fd);
     pollfd p{fd, POLLOUT, 0};
     const auto deadline = Clock::now() + std::chrono::milliseconds(kConnectTimeoutMs);
@@ -253,7 +270,15 @@ bool MqttLink::tls_handshake(int fd, void*& ssl_ctx, void*& ssl, std::string& er
             if (::poll(&p, 1, 500) <= 0 && errno != EINTR) break;
             continue;
         }
-        error = "TLS: handshake failed";
+        char reason[256];
+        const unsigned long e = ERR_peek_last_error();
+        if (e != 0) {
+            ERR_error_string_n(e, reason, sizeof(reason));
+            error = std::string("TLS: ") + reason;
+            ERR_clear_error();
+        } else {
+            error = "TLS: handshake failed";
+        }
         break;
     }
     SSL_free(s);

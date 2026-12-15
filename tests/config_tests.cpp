@@ -137,7 +137,7 @@ void test_save_keeps_comments(const std::string& dir) {
     CHECK(back.runtime.settings.mqtt_enabled);
     CHECK(back.runtime.settings.mqtt_host == "broker.example.net");
     CHECK(back.runtime.settings.mqtt_topic == "radioswiss/test");
-    CHECK(contains(text, "[mqtt]\nenabled=yes\nhost=broker.example.net\nport=1883\ntls=no\ntopic=radioswiss/test"));
+    CHECK(contains(text, "[mqtt]\nenabled=yes\nhost=broker.example.net\nport=1883\ntls=no\nca_file=\ntopic=radioswiss/test"));
 
     // Saving again is stable.
     CHECK(app::save_application_config(path, back, error));

@@ -21,6 +21,8 @@
 #include <map>
 #include <vector>
 
+#include <sys/stat.h>
+
 namespace app {
 namespace {
 
@@ -136,6 +138,7 @@ bool apply_key(ApplicationConfig& c, const std::string& section, const std::stri
         if (key == "host") { if (value.empty() || value.find(' ') != std::string::npos) return false; s.mqtt_host = value; return true; }
         if (key == "port") return parse_uint(value, s.mqtt_port, 1, 65535);
         if (key == "tls") return parse_bool(value, s.mqtt_tls);
+        if (key == "ca_file") { s.mqtt_ca_file = value; return true; }
         if (key == "topic") { if (value.empty() || value.find(' ') != std::string::npos) return false; s.mqtt_topic = value; return true; }
         if (key == "username") { s.mqtt_username = value; return true; }
         if (key == "password") { s.mqtt_password = value; return true; }
@@ -383,6 +386,7 @@ bool save_application_config(const std::string& path, const ApplicationConfig& c
           {"host", s.mqtt_host},
           {"port", std::to_string(s.mqtt_port)},
           {"tls", s.mqtt_tls ? "yes" : "no"},
+          {"ca_file", s.mqtt_ca_file},
           {"topic", s.mqtt_topic},
           {"username", s.mqtt_username},
           {"password", s.mqtt_password}}},
@@ -503,6 +507,7 @@ bool save_application_config(const std::string& path, const ApplicationConfig& c
     while (!out.empty() && trim(out.back()).empty()) out.pop_back();
 
     // Write to a temporary file and rename, so a crash never leaves half a config.
+    // The file may hold the MQTT password, so it is created 0600 (owner only).
     const std::string tmp_path = path + ".tmp";
     std::ofstream output(tmp_path, std::ios::trunc);
     if (!output) {
@@ -519,6 +524,7 @@ bool save_application_config(const std::string& path, const ApplicationConfig& c
         return false;
     }
     output.close();
+    ::chmod(tmp_path.c_str(), S_IRUSR | S_IWUSR);
     std::error_code ec;
     std::filesystem::rename(tmp_path, path, ec);
     if (ec) {
@@ -526,6 +532,7 @@ bool save_application_config(const std::string& path, const ApplicationConfig& c
         std::remove(tmp_path.c_str());
         return false;
     }
+    ::chmod(path.c_str(), S_IRUSR | S_IWUSR);
     return true;
 }
 

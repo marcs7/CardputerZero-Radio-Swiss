@@ -23,6 +23,7 @@ struct MqttConfig {
     std::string host{"localhost"};
     uint16_t port{1883};
     bool tls{false};
+    std::string ca_file;  // empty = system CA store; set for private/self-signed brokers
     std::string topic{"radioswiss/packets"};
     std::string username;
     std::string password;

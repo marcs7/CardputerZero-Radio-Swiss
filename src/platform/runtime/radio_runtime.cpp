@@ -146,6 +146,7 @@ void RadioRuntime::start_mqtt() {
     c.host = s.mqtt_host;
     c.port = s.mqtt_port;
     c.tls = s.mqtt_tls;
+    c.ca_file = s.mqtt_ca_file;
     c.topic = s.mqtt_topic;
     c.username = s.mqtt_username;
     c.password = s.mqtt_password;
@@ -364,8 +365,8 @@ void RadioRuntime::apply_settings(const igate::Settings& next) {
     }
     if (prev.mqtt_enabled != next.mqtt_enabled || prev.mqtt_host != next.mqtt_host ||
         prev.mqtt_port != next.mqtt_port || prev.mqtt_tls != next.mqtt_tls ||
-        prev.mqtt_topic != next.mqtt_topic || prev.mqtt_username != next.mqtt_username ||
-        prev.mqtt_password != next.mqtt_password) {
+        prev.mqtt_ca_file != next.mqtt_ca_file || prev.mqtt_topic != next.mqtt_topic ||
+        prev.mqtt_username != next.mqtt_username || prev.mqtt_password != next.mqtt_password) {
         start_mqtt();
     }
 }
