@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <vector>
 
 #ifndef APP_VERSION
 #define APP_VERSION "dev"
@@ -52,7 +53,6 @@ enum Item : std::size_t {
     kMqttUser,
     kMqttPass,
     kTheme,
-    kBeaconNow,
     kItemCount,
 };
 
@@ -63,8 +63,23 @@ constexpr const char* kNames[kItemCount] = {
     "LoRa channel", "LoRa TX power", "LoRa > NET", "LoRa beacon", "LoRa digi", "VHF > LoRa",
     "MQTT output",  "MQTT broker",   "MQTT topic",
     "MQTT TLS",     "MQTT user",     "MQTT password",
-    "Theme",        "Beacon now",
+    "Theme",
 };
+
+std::vector<std::size_t> scope_items(model::SettingsScope scope) {
+    switch (scope) {
+        case model::SettingsScope::Aprs:
+            return {kAprsIs, kServer, kFilter, kIsBeacon, kVhf, kVhfFreq, kGain, kPpm};
+        case model::SettingsScope::Lora:
+            return {kLora, kLoraPreset, kTxPower, kLoraGate, kLoraBeacon, kDigipeater, kBridge};
+        case model::SettingsScope::Beacon:
+            return {kSmart, kSymbol, kComment};
+        case model::SettingsScope::Common:
+        default:
+            return {kCallsign, kPasscode, kPosSource, kLatitude, kLongitude, kGps, kMqtt, kMqttBroker,
+                    kMqttTopic, kMqttTls, kMqttUser, kMqttPass, kTheme};
+    }
+}
 
 bool is_text(std::size_t item) {
     switch (item) {
@@ -136,6 +151,7 @@ std::string yes_no(bool v) {
 
 SettingsScreen::SettingsScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets)
     : BaseScreen(view_model, assets) {
+    items_ = scope_items(view_model.settings_scope());
     init();
 }
 
@@ -244,7 +260,6 @@ std::string SettingsScreen::value_text(std::size_t item) const {
         case kMqttUser: return s.mqtt_username.empty() ? "(none)" : s.mqtt_username;
         case kMqttPass: return s.mqtt_password.empty() ? "(none)" : "••••••••";
         case kTheme: return vm.is_dark_mode() ? "dark" : "light";
-        case kBeaconNow: return "ENTER";
         default: return "";
     }
 }
@@ -282,7 +297,6 @@ const char* SettingsScreen::hint_text(std::size_t item) const {
         case kMqttUser: return "MQTT username (empty = anonymous)";
         case kMqttPass: return "MQTT password, stored write-only in the config (never shown again)";
         case kTheme: return "Light / dark theme (also T)";
-        case kBeaconNow: return "Send the position beacon now (NET and LoRa if enabled)";
         default: return "";
     }
 }
@@ -294,26 +308,32 @@ void SettingsScreen::refresh() {
     if (selected_ >= top_ + kRows) top_ = selected_ - kRows + 1;
 
     for (std::size_t r = 0; r < kRows; ++r) {
-        const std::size_t i = top_ + r;
-        const bool sel = i == selected_;
-        lv_label_set_text(key_labels_[r], kNames[i]);
+        const std::size_t row = top_ + r;
+        if (row >= items_.size()) {
+            lv_obj_add_flag(row_panels_[r], LV_OBJ_FLAG_HIDDEN);
+            continue;
+        }
+        const std::size_t item = items_[row];
+        const bool sel = row == selected_;
+        lv_obj_remove_flag(row_panels_[r], LV_OBJ_FLAG_HIDDEN);
+        lv_label_set_text(key_labels_[r], kNames[item]);
         lv_obj_set_style_bg_color(row_panels_[r], colors.primary, 0);
         lv_obj_set_style_bg_opa(row_panels_[r], sel ? LV_OPA_30 : LV_OPA_TRANSP, 0);
         lv_obj_set_style_text_color(key_labels_[r], colors.text, 0);
-        std::string value = value_text(i);
-        if (sel && !is_text(i) && i != kBeaconNow) {
+        std::string value = value_text(item);
+        if (sel && !is_text(item)) {
             value = "< " + value + " >";
-        } else if (sel && is_text(i) && i != kVhfFreq && i != kPpm) {
+        } else if (sel && is_text(item) && item != kVhfFreq && item != kPpm) {
             value += " ...";
-        } else if (sel && (i == kVhfFreq || i == kPpm)) {
+        } else if (sel && (item == kVhfFreq || item == kPpm)) {
             value = "< " + value + " >";
         }
         lv_label_set_text(value_labels_[r], value.c_str());
-        const bool unset = (i == kCallsign && !igate::callsign_configured(vm.settings())) ||
-                           ((i == kLatitude || i == kLongitude) && !vm.settings().position_set);
+        const bool unset = (item == kCallsign && !igate::callsign_configured(vm.settings())) ||
+                           ((item == kLatitude || item == kLongitude) && !vm.settings().position_set);
         lv_obj_set_style_text_color(value_labels_[r], unset ? colors.error : colors.primary, 0);
     }
-    lv_label_set_text(note_label_, hint_text(selected_));
+    lv_label_set_text(note_label_, hint_text(items_[selected_]));
     lv_obj_set_style_text_color(note_label_, colors.text, 0);
     lv_obj_set_style_text_opa(note_label_, LV_OPA_70, 0);
     if (editing()) {
@@ -324,7 +344,7 @@ void SettingsScreen::refresh() {
 void SettingsScreen::change(int delta) {
     auto& vm = view_model();
     igate::Settings s = vm.settings();
-    switch (selected_) {
+    switch (items_[selected_]) {
         case kSymbol: {
             std::size_t idx = 0;
             const std::size_t n = sizeof(kSymbols) / sizeof(kSymbols[0]);
@@ -372,13 +392,9 @@ void SettingsScreen::change(int delta) {
 }
 
 void SettingsScreen::activate() {
-    if (selected_ == kBeaconNow) {
-        view_model().beacon_now();
-        lv_label_set_text(note_label_, "Beacon queued");
-        return;
-    }
-    if (is_text(selected_)) {
-        open_editor(selected_);
+    const std::size_t item = items_[selected_];
+    if (is_text(item)) {
+        open_editor(item);
         return;
     }
     change(+1);
@@ -625,8 +641,8 @@ bool SettingsScreen::handle_key(uint32_t key, bool long_pressed) {
     if (long_pressed) {
         if (key == LV_KEY_UP || key == LV_KEY_DOWN) {
             const int step = key == LV_KEY_UP ? -5 : 5;
-            selected_ = static_cast<std::size_t>(
-                std::clamp(static_cast<int>(selected_) + step, 0, static_cast<int>(kItemCount) - 1));
+            const int last = static_cast<int>(items_.size()) - 1;
+            selected_ = static_cast<std::size_t>(std::clamp(static_cast<int>(selected_) + step, 0, last));
             refresh();
             return true;
         }
@@ -634,18 +650,18 @@ bool SettingsScreen::handle_key(uint32_t key, bool long_pressed) {
     }
     switch (key) {
         case LV_KEY_UP:
-            selected_ = (selected_ + kItemCount - 1) % kItemCount;
+            selected_ = (selected_ + items_.size() - 1) % items_.size();
             refresh();
             return true;
         case LV_KEY_DOWN:
-            selected_ = (selected_ + 1) % kItemCount;
+            selected_ = (selected_ + 1) % items_.size();
             refresh();
             return true;
         case LV_KEY_LEFT:
-            if (!is_text(selected_) || selected_ == kVhfFreq || selected_ == kPpm) change(-1);
+            if (!is_text(items_[selected_]) || items_[selected_] == kVhfFreq || items_[selected_] == kPpm) change(-1);
             return true;
         case LV_KEY_RIGHT:
-            if (!is_text(selected_) || selected_ == kVhfFreq || selected_ == kPpm) change(+1);
+            if (!is_text(items_[selected_]) || items_[selected_] == kVhfFreq || items_[selected_] == kPpm) change(+1);
             return true;
         case LV_KEY_ENTER:
             activate();

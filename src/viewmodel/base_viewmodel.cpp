@@ -74,10 +74,27 @@ model::AppPage BaseViewModel::current_page() const {
 }
 
 void BaseViewModel::show_page(model::AppPage page) {
+    if (page == model::AppPage::Settings) {
+        settings_scope_ = model::SettingsScope::Common;
+        has_settings_return_page_ = false;
+    }
     if (page == model_.current_page()) {
+        publish_title();
         return;
     }
     model_.set_current_page(page);
+    publish_all();
+}
+
+void BaseViewModel::show_settings(model::SettingsScope scope, model::AppPage return_page) {
+    settings_scope_ = scope;
+    settings_return_page_ = return_page;
+    has_settings_return_page_ = true;
+    if (model_.current_page() == model::AppPage::Settings) {
+        publish_title();
+        return;
+    }
+    model_.set_current_page(model::AppPage::Settings);
     publish_all();
 }
 
@@ -106,7 +123,10 @@ void BaseViewModel::publish_all() {
 void BaseViewModel::publish_title() {
     char title[40];
     const bool sim = runtime_ && runtime_->simulated();
-    std::snprintf(title, sizeof(title), "%s%s", model::page_name(model_.current_page()), sim ? "*" : "");
+    const char* name = model_.current_page() == model::AppPage::Settings
+                           ? model::settings_scope_name(settings_scope_)
+                           : model::page_name(model_.current_page());
+    std::snprintf(title, sizeof(title), "%s%s", name, sim ? "*" : "");
     title_subject_.set(title);
 }
 

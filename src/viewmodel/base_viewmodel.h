@@ -38,6 +38,10 @@ public:
 
     model::AppPage current_page() const;
     void show_page(model::AppPage page);
+    void show_settings(model::SettingsScope scope, model::AppPage return_page);
+    model::SettingsScope settings_scope() const { return settings_scope_; }
+    model::AppPage settings_return_page() const { return settings_return_page_; }
+    bool has_settings_return_page() const { return has_settings_return_page_; }
     void step_page(int delta);  // along the tab bar, wraps around
     void request_quit();
 
@@ -92,6 +96,9 @@ private:
     void poll();
 
     model::BaseModel model_;
+    model::SettingsScope settings_scope_{model::SettingsScope::Common};
+    model::AppPage settings_return_page_{model::AppPage::Menu};
+    bool has_settings_return_page_{false};
     reactive::StringSubject<40> title_subject_;
     reactive::BoolSubject dark_mode_subject_;
     reactive::IntSubject current_page_subject_;

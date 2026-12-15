@@ -346,6 +346,11 @@ bool LogScreen::handle_key(uint32_t key, bool long_pressed) {
     }
     if (long_pressed) return false;
     switch (key) {
+        case 'a':
+        case 'A':
+            vm.show_settings(mode_ == Mode::Aprs ? model::SettingsScope::Aprs : model::SettingsScope::Lora,
+                             mode_ == Mode::Aprs ? model::AppPage::Aprs : model::AppPage::Lora);
+            return true;
         case LV_KEY_ENTER:
             open_detail();
             return true;

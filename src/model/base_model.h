@@ -26,6 +26,10 @@ enum class AppPage {
     Mesh = 11,
 };
 
+// Filtered settings sheets opened from the area they configure.
+enum class SettingsScope { Common, Aprs, Lora, Beacon };
+const char* settings_scope_name(SettingsScope scope);
+
 constexpr int kNavPageCount = 5;
 constexpr int kPageCount = 12;
 

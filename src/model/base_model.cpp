@@ -9,6 +9,16 @@
 
 namespace model {
 
+const char* settings_scope_name(SettingsScope scope) {
+    switch (scope) {
+        case SettingsScope::Common: return "Settings";
+        case SettingsScope::Aprs: return "APRS Settings";
+        case SettingsScope::Lora: return "LoRa Settings";
+        case SettingsScope::Beacon: return "Beacon Settings";
+    }
+    return "Settings";
+}
+
 const char* page_name(AppPage page) {
     switch (page) {
         case AppPage::Menu: return "RadioSwiss";

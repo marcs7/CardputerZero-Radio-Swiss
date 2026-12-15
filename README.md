@@ -58,7 +58,7 @@ digipeater, VHF→LoRa bridge) is off by default. Transmitting needs an amateur 
 | --- | --- |
 | `4` `5` `6` `7` `8` | Menu, APRS VHF, LoRa-APRS, Stations, Settings |
 | Arrows: `Fn+F` `Fn+X` `Fn+Z` `Fn+C` (↑ ↓ ← →), or bare `F` `X` `Z` `C` | Move, select, change values |
-| `Esc` | Back to the menu; hold it on the menu to exit |
+| `Esc` | Back to the menu (or to the originating area from contextual settings); hold it on the menu to exit |
 | `Fn+H` | Help: keys of the current page |
 | `Fn+J` | Screenshot (saved to `~/Pictures/Screenshots`) |
 | `T` | Light / dark theme (Menu, Settings) |
@@ -78,6 +78,7 @@ digipeater, VHF→LoRa bridge) is off by default. Transmitting needs an amateur 
 | `G` | Filter: VHF + NET / VHF only / gated |
 | `V` | VHF receiver on / off |
 | `B` | Send the position beacon now |
+| `A` | APRS settings |
 | `E` | Clear the packet log |
 
 **LoRa-APRS** (`6`)
@@ -88,6 +89,7 @@ digipeater, VHF→LoRa bridge) is off by default. Transmitting needs an amateur 
 | `D` | Digipeater on / off (transmits) |
 | `G` | LoRa → APRS-IS gate on / off |
 | `B` | Send the position beacon now |
+| `A` | LoRa settings |
 | `E` | Clear the packet log |
 
 **Stations** (`7`)
@@ -101,6 +103,15 @@ digipeater, VHF→LoRa bridge) is off by default. Transmitting needs an amateur 
 | `E` | Clear the list |
 
 **Settings** (`8`)
+
+Common app/RF output options: callsign and passcode, MQTT output and theme. Press `C` inside an area to edit its settings instead:
+
+| Context | Options |
+| --- | --- |
+| `8` Settings | Station identity, MQTT output, theme |
+| `5` APRS VHF | APRS-IS / iGate, VHF receiver settings |
+| `6` LoRa-APRS | LoRa cap, channel, TX power, digipeating/bridging |
+| Beacon | Position, GPS, SmartBeaconing, APRS symbol/comment |
 
 | Key | Action |
 | --- | --- |
@@ -127,7 +138,7 @@ Dots: VHF green, LoRa blue, APRS-IS grey; centre on the fixed or GPS position.
 | `S` | SmartBeaconing on / off |
 | `N` | APRS-IS beacon interval |
 | `L` | LoRa beacon interval (transmits) |
-| `Enter` | Edit the position in Settings |
+| `A` / `Enter` | Beacon settings |
 
 **Scanner** (RTL-SDR) and **Sub-GHz** (Cap CC1101)
 
@@ -199,7 +210,7 @@ switch line (`SW1`) is not routed to a known GPIO, so the band filter selection 
 sections in place and keeps your comments; `[radio]` (SX1262 wiring), `[cap]` (cap type, CC1101
 wiring), `[tools]`, `[adsb]` (1090 MHz gain, online lookup on/off) and `[mesh]` (decoder preset, Meshtastic channel name and base64 PSK) are only read. The file is documented inline.
 
-An optional **MQTT output** (`[mqtt]`, off by default) publishes the TNC2 line of every received RF packet (VHF and LoRa) as JSON (`origin`, `tnc2`, `src`, `gated`, `rssi_dbm`/`snr_db` for LoRa) to a topic, QoS 0, plain TCP or TLS (`tls=yes`, port 8883). It is publish-only and never affects gating or TX. The broker host, port, topic, TLS toggle, username and password can be set from the Settings page (the password is shown write-only as bullets and stored in the user config, which is created `0600`).
+An optional **MQTT output** (`[mqtt]`, off by default) publishes the TNC2 line of every received RF packet (VHF and LoRa) as JSON (`origin`, `tnc2`, `src`, `gated`, `rssi_dbm`/`snr_db` for LoRa) to a topic, QoS 0, plain TCP or TLS (`tls=yes`, port 8883). It is publish-only and never affects gating or TX. The broker host, port, topic, TLS toggle, username and password are edited under common `Settings` (the password is write-only in the UI and stored in the user config, which is created `0600`).
 
 With `tls=yes` the broker certificate is **verified** against the system CA store and the hostname is checked (fail-closed: a failed handshake means no connection and nothing is published, there is no plaintext fallback). For a private or self-signed CA, set `ca_file=/path/to/ca.pem` in `[mqtt]`; without it the handshake fails and the MQTT status shows the TLS error.
 

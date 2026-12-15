@@ -129,7 +129,9 @@ bool ScreenManager::screen_key_listener(uint32_t key, const char*, bool long_pre
         case LV_KEY_ESC:
             // Modules go back to the main menu; on the menu ESC only arms hold-to-exit.
             if (vm.current_page() != model::AppPage::Menu) {
-                vm.show_page(model::AppPage::Menu);
+                vm.show_page(vm.current_page() == model::AppPage::Settings && vm.has_settings_return_page()
+                                 ? vm.settings_return_page()
+                                 : model::AppPage::Menu);
                 return true;
             }
             return false;

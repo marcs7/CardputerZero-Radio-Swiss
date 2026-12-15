@@ -158,7 +158,7 @@ void BeaconScreen::refresh() {
         lv_label_set_text(values_[i], v[i].c_str());
         lv_obj_set_style_text_color(values_[i], c[i], 0);
     }
-    lv_label_set_text(hint_, "B beacon  P fixed/GPS  S smart  N NET int.  L LoRa int.  ENTER edit");
+    lv_label_set_text(hint_, "B beacon  P fixed/GPS  S smart  N NET int.  L LoRa int.  A settings");
     lv_obj_set_style_text_color(hint_, colors.text, 0);
     lv_obj_set_style_text_opa(hint_, LV_OPA_60, 0);
 }
@@ -191,8 +191,10 @@ bool BeaconScreen::handle_key(uint32_t key, bool long_pressed) {
             s.lora_beacon_minutes = next_minutes(s.lora_beacon_minutes);
             if (s.lora_beacon_minutes > 0) vm.notify("LoRa beacon transmits: licence required");
             break;
+        case 'a':
+        case 'A':
         case LV_KEY_ENTER:
-            vm.show_page(model::AppPage::Settings);
+            vm.show_settings(model::SettingsScope::Beacon, model::AppPage::Beacon);
             return true;
         default:
             return false;

@@ -13,6 +13,7 @@
 
 #include <array>
 #include <string>
+#include <vector>
 
 namespace screen {
 
@@ -50,6 +51,7 @@ private:
     lv_obj_t* editor_title_{nullptr};
     lv_obj_t* editor_value_{nullptr};
     lv_obj_t* editor_hint_{nullptr};
+    std::vector<std::size_t> items_;
     std::size_t selected_{0};
     std::size_t top_{0};
     int edit_item_{-1};
