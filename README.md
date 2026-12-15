@@ -201,6 +201,8 @@ wiring), `[tools]`, `[adsb]` (1090 MHz gain, online lookup on/off) and `[mesh]` 
 
 An optional **MQTT output** (`[mqtt]`, off by default) publishes the TNC2 line of every received RF packet (VHF and LoRa) as JSON (`origin`, `tnc2`, `src`, `gated`, `rssi_dbm`/`snr_db` for LoRa) to a topic, QoS 0, plain TCP or TLS (`tls=yes`, port 8883). It is publish-only and never affects gating or TX. The broker host, port and topic can be set from the Settings page; username/password are stored in the config (clear text) and are only editable by hand.
 
+With `tls=yes` the broker certificate is **verified** against the system CA store and the hostname is checked (fail-closed: a failed handshake means no connection and nothing is published, there is no plaintext fallback). For a private or self-signed CA, set `ca_file=/path/to/ca.pem` in `[mqtt]`; without it the handshake fails and the MQTT status shows the TLS error.
+
 ## Build
 
 Everything builds inside a podman image `cardputerzero-dev` (Debian trixie with CMake, Ninja, SDL2,
