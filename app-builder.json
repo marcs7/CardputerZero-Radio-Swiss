@@ -1,7 +1,7 @@
 {
   "app_name": "RadioSwiss",
   "package_name": "radioswiss",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Ham radio multitool for CardputerZero: APRS VHF iGate, LoRa-APRS digipeater and tracker, GPS SmartBeaconing, RTL-SDR and CC1101 scanners, ADS-B with country and route, LoRa decoder",
   "store": {
     "summary": "Ham radio multitool: APRS & LoRa iGate, tracker, ADS-B, LoRa decoder, scanners",

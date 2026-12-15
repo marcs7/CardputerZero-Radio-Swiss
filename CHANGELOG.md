@@ -2,6 +2,16 @@
 
 Changes are grouped by release. **[Unreleased]** collects work on `develop`; it does not imply availability on the store or in a stable package. Before publishing, bump the version in `CMakeLists.txt` and `app-builder.json` and move the notes into the release section.
 
+## [0.3.0] — 2026-12-15
+
+### New features
+
+- **MQTT broker TLS certificate verification**: with `tls=yes` the broker certificate is now verified against the system CA store and the hostname it was reached with (fail-closed: a failed handshake means no connection and nothing is published). New `ca_file` option for private or self-signed CAs: a PEM file whose root certificates are trusted for the broker connection. Verified end-to-end on a CardputerZero against a local TLS broker (TLSv1.3, custom CA, CONNECT/CONNACK).
+
+### Settings
+
+- MQTT rows on the Settings page: TLS toggle, `ca_file` path, username and a write-only password field.
+
 ## [0.2.0] — 2026-12-14
 
 ### New features
